@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1c2b2a">
+<title>Ricochet Tanks Controller</title>
+<style>
+:root{--bg:#1c2b2a;--panel:#26403d;--ink:#f4f1ea;--muted:#9bb5af;--me:#ff4d5e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,'Segoe UI',sans-serif;overflow:hidden;touch-action:none;overscroll-behavior:none}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#top{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:3px solid var(--me);background:var(--panel)}
+#dot{width:18px;height:18px;border-radius:50%;background:var(--me);flex:none}
+#name{font-weight:800;font-size:18px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#score{font-weight:700;color:var(--muted);font-size:14px}
+#status{padding:10px 16px;display:flex;gap:16px;align-items:center;min-height:52px}
+#pips{display:flex;gap:5px}
+.pip{width:12px;height:22px;border-radius:4px 4px 2px 2px;background:#3a5551}
+.pip.on{background:#ffd23e}
+#power{font-size:14px;font-weight:700;color:#7dffd6;text-transform:uppercase;letter-spacing:.04em}
+#msg{flex:1;text-align:right;color:var(--muted);font-size:14px}
+#pad{flex:1;display:flex;justify-content:space-between;align-items:stretch;gap:16px;padding:8px 16px 20px;min-height:0}
+#stickZone{flex:1;position:relative;border-radius:24px;background:rgba(255,255,255,.05);min-width:0}
+#base{position:absolute;width:150px;height:150px;border-radius:50%;border:3px solid rgba(255,255,255,.25);display:none}
+#knob{position:absolute;width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.8);display:none}
+#hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);font-size:14px;padding:12px;pointer-events:none}
+#fire{flex:1;border-radius:24px;background:var(--me);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:clamp(28px,8vw,44px);letter-spacing:.05em;color:#fff;min-width:0}
+#fire.down{filter:brightness(1.25);transform:scale(.98)}
+#dead{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(20,20,20,.55);font-size:28px;font-weight:800;pointer-events:none}
+#join{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;z-index:5}
+#join h1{margin:0;font-size:26px}
+#join p{margin:0;color:var(--muted)}
+#join input{font:inherit;font-size:28px;font-weight:800;text-align:center;text-transform:uppercase;letter-spacing:.3em;width:200px;padding:10px;border-radius:12px;border:2px solid #4a6a65;background:#12201f;color:var(--ink)}
+#join button{font:inherit;font-weight:800;font-size:18px;padding:12px 28px;border-radius:12px;border:0;background:#ffd23e;color:#2a2200}
+</style>
+</head>
+<body>
+<div id="join">
+  <h1>Ricochet Tanks</h1>
+  <p id="jmsg">Enter the code on the game screen.</p>
+  <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="CODE">
+  <button id="go">Join</button>
+</div>
+<div id="top"><div id="dot"></div><div id="name">Connecting…</div><div id="score"></div></div>
+<div id="status"><div id="pips"></div><div id="power"></div><div id="msg"></div></div>
+<div id="pad">
+  <div id="stickZone"><div id="base"></div><div id="knob"></div><div id="hint">Touch and drag here to drive<br>up = forward, left/right = turn</div></div>
+  <div id="fire">FIRE</div>
+</div>
+<div id="dead">Destroyed</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+let code = (q.get('code') || '').toUpperCase();
+let pid = q.get('p') ? +q.get('p') : (+sessionStorage.getItem('rt-pid') || 0);
+let ws, ok = false, input = { thr: 0, turn: 0, fire: false }, sent = '';
+
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'pad', code, pid: pid || undefined }));
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'padOk') {
+      ok = true; pid = m.pid; sessionStorage.setItem('rt-pid', pid); sessionStorage.setItem('rt-code', code);
+      $('join').style.display = 'none';
+      document.documentElement.style.setProperty('--me', m.color);
+      $('name').textContent = m.name; $('msg').textContent = 'Connected';
+      const pips = $('pips'); pips.innerHTML = ''; for (let i = 0; i < 6; i++) { const d = document.createElement('div'); d.className = 'pip on'; pips.appendChild(d); }
+    } else if (m.t === 'pi') {
+      [...$('pips').children].forEach((d, i) => d.classList.toggle('on', i < m.ammo));
+      $('power').textContent = m.power || '';
+      $('score').textContent = 'Wins ' + m.score;
+      const dead = !m.alive && m.ph === 'play';
+      $('dead').style.display = dead ? 'flex' : 'none';
+      $('msg').textContent = m.ph === 'lobby' ? 'Waiting to start' : m.ph === 'count' ? 'Get ready' : m.ph === 'between' ? 'Next round' : m.ph === 'over' ? 'Match over' : '';
+      if (dead && !wasDead && navigator.vibrate) navigator.vibrate(200);
+      wasDead = dead;
+    } else if (m.t === 'err') {
+      ok = false; $('join').style.display = 'flex'; $('jmsg').textContent = m.msg; pid = 0; sessionStorage.removeItem('rt-pid');
+    } else if (m.t === 'bye') {
+      ok = false; $('join').style.display = 'flex'; $('jmsg').textContent = 'The game ended or you were removed.'; sessionStorage.removeItem('rt-pid');
+    }
+  };
+  ws.onclose = () => { if (code) setTimeout(connect, 1200); };
+}
+let wasDead = false;
+$('go').onclick = () => {
+  code = $('code').value.toUpperCase().trim(); if (code.length < 4) return;
+  if (!ws || ws.readyState > 1) connect(); else ws.send(JSON.stringify({ t: 'pad', code, pid: undefined }));
+};
+if (code) { $('code').value = code; if (!q.get('p') && sessionStorage.getItem('rt-code') !== code) pid = 0; connect(); }
+
+/* controls */
+function push(force) {
+  const s = input.thr.toFixed(2) + input.turn.toFixed(2) + input.fire;
+  if (!force && s === sent) return;
+  sent = s;
+  if (ok && ws.readyState === 1) ws.send(JSON.stringify({ t: 'in', thr: input.thr, turn: input.turn, fire: input.fire }));
+}
+setInterval(() => push(true), 100);
+
+const zone = $('stickZone'), base = $('base'), knob = $('knob'), R = 70;
+let sid = null, ox = 0, oy = 0;
+function place(el, x, y, size) { el.style.left = x - size / 2 + 'px'; el.style.top = y - size / 2 + 'px'; }
+zone.addEventListener('pointerdown', (e) => {
+  if (sid !== null) return;
+  sid = e.pointerId; zone.setPointerCapture(sid);
+  const b = zone.getBoundingClientRect(); ox = e.clientX - b.left; oy = e.clientY - b.top;
+  base.style.display = knob.style.display = 'block'; $('hint').style.display = 'none';
+  place(base, ox, oy, 150); place(knob, ox, oy, 64);
+});
+zone.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== sid) return;
+  const b = zone.getBoundingClientRect();
+  let dx = e.clientX - b.left - ox, dy = e.clientY - b.top - oy;
+  const d = Math.hypot(dx, dy); if (d > R) { dx *= R / d; dy *= R / d; }
+  place(knob, ox + dx, oy + dy, 64);
+  const dead = 0.12;
+  const f = (v) => Math.abs(v) < dead ? 0 : Math.sign(v) * (Math.abs(v) - dead) / (1 - dead);
+  input.thr = f(-dy / R); input.turn = f(dx / R); push();
+});
+const end = (e) => { if (e.pointerId !== sid) return; sid = null; input.thr = input.turn = 0; base.style.display = knob.style.display = 'none'; $('hint').style.display = 'flex'; push(); };
+zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
+
+const fireBtn = $('fire');
+fireBtn.addEventListener('pointerdown', (e) => { fireBtn.setPointerCapture(e.pointerId); input.fire = true; fireBtn.classList.add('down'); push(); });
+const fend = () => { input.fire = false; fireBtn.classList.remove('down'); push(); };
+fireBtn.addEventListener('pointerup', fend); fireBtn.addEventListener('pointercancel', fend);
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ws && ws.readyState > 1 && code) connect(); });
+</script>
+</body>
+</html>

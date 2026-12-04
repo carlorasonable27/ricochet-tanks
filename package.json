@@ -1,0 +1,13 @@
+{
+  "name": "ricochet-tanks",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "qrcode-generator": "^1.4.4",
+    "three": "^0.170.0",
+    "ws": "^8.18.0"
+  }
+}

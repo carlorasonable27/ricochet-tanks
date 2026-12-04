@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Ricochet Tanks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* felt-table palette, wooden block accents; menu is one centered card over the arena */
+  --felt:#e6bd72; --felt-d:#c98f44; --wood:#e9a15e; --wood-d:#b86e32; --ink:#fdf8ee; --muted:#b9d3cd; --dark:#142624; --gold:#ffd23e;
+  --display:'Bricolage Grotesque','Trebuchet MS',sans-serif; --body:'DM Sans',system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--dark);color:var(--ink);font-family:var(--body);overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{pointer-events:none}
+#ui{position:fixed;inset:0;display:flex;align-items:center;justify-content:flex-start;padding:16px 5vw;overflow:auto;
+  background:linear-gradient(90deg,rgba(12,16,10,.82) 0%,rgba(12,16,10,.5) 45%,rgba(12,16,10,0) 78%)}
+@media(max-width:900px){#ui{justify-content:center;padding:16px;background:rgba(12,16,10,.6)}}
+@keyframes rise{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
+.card{animation:rise .9s .9s both}
+#mute{position:fixed;right:12px;bottom:12px;z-index:6;padding:6px 12px;font-size:13px;background:rgba(10,16,10,.75);color:#fff;box-shadow:none;border:1px solid rgba(255,255,255,.2)}
+#touch{display:none;position:fixed;inset:0;z-index:5;pointer-events:none;touch-action:none;-webkit-user-select:none;user-select:none}
+#tStick{position:absolute;left:0;bottom:0;width:55%;height:55%;pointer-events:auto;touch-action:none}
+#tBase{position:absolute;width:130px;height:130px;border-radius:50%;border:3px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);display:none}
+#tKnob{position:absolute;width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.75);display:none}
+#tFire{position:absolute;right:max(18px,3vw);bottom:max(22px,5vh);width:104px;height:104px;border-radius:50%;background:rgba(255,77,94,.78);border:4px solid rgba(255,255,255,.7);color:#fff;font:800 20px var(--display);display:flex;align-items:center;justify-content:center;pointer-events:auto;touch-action:none}
+#tFire.down{filter:brightness(1.3);transform:scale(.94)}
+#tView{position:absolute;right:max(18px,3vw);bottom:calc(max(22px,5vh) + 124px);pointer-events:auto;padding:8px 14px;font-size:13px;background:rgba(10,16,10,.7);color:#fff;box-shadow:none;border:1px solid rgba(255,255,255,.3)}
+#invite{display:none;gap:8px;align-items:center;margin:0 0 16px}
+#invite input{flex:1;min-width:0;font-size:13px;padding:9px 10px}
+.nm{width:100%;padding:5px 8px;font-size:14px;border-radius:8px}
+.sw{display:flex;gap:4px;flex-wrap:wrap}
+.swb{width:18px;height:18px;padding:0;border-radius:50%;box-shadow:none;border:2px solid transparent}
+.swb.on{border-color:#fff;transform:scale(1.15)}
+.pl{flex-wrap:wrap}
+.pl b{min-width:120px}
+#howto{position:fixed;inset:0;z-index:11;background:rgba(8,12,8,.88);display:none;align-items:center;justify-content:center;padding:16px;overflow:auto}
+#howto .box{width:min(900px,100%);background:#1b2217;border:2px solid rgba(255,255,255,.14);border-radius:18px;padding:24px;animation:rise .5s both}
+#howto h2{margin:0 0 14px;font-size:26px}
+#howto h3{margin:0 0 6px;font-family:var(--display);font-size:16px;color:var(--gold)}
+#howto p{margin:0 0 8px;color:#d7e2d0;font-size:14px;line-height:1.45}
+.hcards{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.hc{flex:1;min-width:210px;border:2px solid;border-radius:12px;padding:10px 12px;display:grid;gap:4px;background:rgba(255,255,255,.04)}
+.hc span{font-size:13px;color:#d7e2d0}
+kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;border-radius:5px;background:#e7e2d0;color:#1b1b14;font:700 12px var(--body);box-shadow:0 2px 0 #8d8a78}
+.hgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px 22px;margin-bottom:18px}
+#ui.off{display:none}
+.card{width:min(640px,100%);background:rgba(28,22,16,.78);border:2px solid rgba(255,255,255,.12);border-radius:20px;padding:28px;backdrop-filter:blur(6px)}
+h1{font-family:var(--display);font-weight:800;font-size:clamp(34px,6vw,58px);line-height:1;margin:0 0 8px;text-wrap:balance;background:linear-gradient(#fff 0%,#c9dcf2 48%,#fff 52%,#8fb0dd 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:2px #14142b;paint-order:stroke fill;filter:drop-shadow(0 4px 0 #14142b)}
+h1 span{-webkit-text-fill-color:transparent;background:linear-gradient(#ff7a5a,#e0261c);-webkit-background-clip:text;background-clip:text}
+.sub{color:var(--muted);margin:0 0 22px;max-width:52ch}
+h2{font-family:var(--display);font-size:20px;margin:0 0 10px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.col{display:grid;gap:14px}
+button,.btn{font:inherit;font-weight:700;font-size:16px;border:0;border-radius:12px;padding:12px 20px;cursor:pointer;background:var(--wood);color:#2b1700;box-shadow:0 4px 0 var(--wood-d)}
+button:hover{filter:brightness(1.07)}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--wood-d)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.alt{background:#2f5a54;color:var(--ink);box-shadow:0 4px 0 #1d3935}
+button.go{background:var(--gold);box-shadow:0 4px 0 #b88f00;color:#2a2200;font-size:18px;padding:14px 28px}
+button:disabled{opacity:.45;cursor:not-allowed}
+input,select{font:inherit;font-size:16px;padding:11px 14px;border-radius:12px;border:2px solid #3f6b64;background:#0f1e1c;color:var(--ink)}
+input#code{width:130px;text-transform:uppercase;letter-spacing:.25em;font-weight:800;text-align:center}
+.divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:14px}
+.divider::before,.divider::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.15)}
+.err{color:#ff9aa5;min-height:1.4em;margin:10px 0 0;font-weight:500}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:22px;color:var(--muted);font-size:14px}
+.how b{display:block;color:var(--ink);font-family:var(--display)}
+#lobby{display:none}
+.lobbyTop{display:grid;grid-template-columns:auto 1fr;gap:22px;align-items:center;margin-bottom:20px}
+@media(max-width:560px){.lobbyTop{grid-template-columns:1fr}}
+#qr{background:#fff;border-radius:14px;padding:6px;width:172px;height:172px;line-height:0}
+#qr svg{width:100%;height:100%}
+.bigcode{font-family:var(--display);font-weight:800;font-size:clamp(48px,9vw,76px);letter-spacing:.14em;color:var(--gold);line-height:1}
+.hint{color:var(--muted);font-size:14px;margin:6px 0 0}
+.plist{display:grid;gap:8px;margin:14px 0 18px}
+.pl{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.07);border-radius:12px;padding:8px 12px}
+.pl i{width:20px;height:20px;border-radius:50%;flex:none}
+.pl b{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl span{color:var(--muted);font-size:13px}
+.pl button{padding:4px 10px;font-size:13px;box-shadow:none;background:#3a5551;color:var(--ink)}
+#again{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);display:none;gap:12px;z-index:3}
+#toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#ff4d5e;color:#fff;padding:8px 16px;border-radius:10px;font-weight:700;display:none;z-index:4}
+#hostBar{display:none}
+
+.scr{display:none}.scr.on{display:block;animation:rise .35s both}
+.tag{margin:-2px 0 18px;color:#d9c48a;letter-spacing:.3em;font-size:12px;font-weight:700}
+h2.big{font-family:var(--display);font-size:32px;margin:6px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+.mlist{display:grid;gap:10px;margin:14px 0}
+.mrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mbtn{display:flex;align-items:center;gap:14px;width:100%;text-align:left;font-family:var(--display);font-weight:800;font-size:18px;letter-spacing:.03em;text-transform:uppercase;padding:14px 18px;border-radius:6px 16px 6px 16px;background:linear-gradient(#4c5a3c,#3a4630);color:#f2ecd2;border:2px solid #1b2214;box-shadow:0 4px 0 #1b2214,inset 0 1px 0 rgba(255,255,255,.18);transition:transform .08s,filter .12s}
+.mbtn i{font-style:normal;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.28);display:inline-flex;align-items:center;justify-content:center;font-size:15px;flex:none}
+.mbtn:hover{filter:brightness(1.18);transform:translateX(4px)}
+.mbtn.go{background:linear-gradient(#ffd84e,#e6a914);color:#2a1d00;box-shadow:0 4px 0 #8a6200,inset 0 1px 0 rgba(255,255,255,.5)}
+.mbtn.go i{background:rgba(0,0,0,.18)}
+.mbtn.sm{font-size:14px;padding:11px 14px}
+.back{background:none;box-shadow:none;color:#d9c48a;padding:2px 0 8px;font-size:14px}
+.linkbtn{background:none;box-shadow:none;color:#9fc4bc;text-decoration:underline;font-weight:500;font-size:13px;padding:10px 0 0}
+button.danger{background:#c23b3b;color:#fff;box-shadow:0 4px 0 #7d1f1f}
+#topbar{position:fixed;right:12px;top:12px;z-index:9;display:flex;gap:6px}
+#topbar button{width:38px;height:38px;padding:0;border-radius:50%;font-size:17px;background:rgba(10,16,10,.78);color:#fff;border:1px solid rgba(255,255,255,.25);box-shadow:none}
+#topbar button:hover{background:rgba(60,76,46,.95)}
+.modal{position:fixed;inset:0;z-index:10;background:rgba(8,12,8,.78);display:none;align-items:center;justify-content:center;padding:16px}
+.sbox{width:min(440px,100%);background:#1b2217;border:2px solid rgba(255,255,255,.14);border-radius:18px;padding:22px}
+.sbox h2{margin:0 0 14px;font-size:24px}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08);color:#e5eddc}
+.srow input[type=range]{width:190px;accent-color:#ffd23e}.srow input[type=checkbox]{width:22px;height:22px;accent-color:#ffd23e}
+html.remote #scrOnline .mlist,html.remote #scrOnline .divider,html.remote #scrOnline .back,html.remote #usePhone,html.remote #scrOnline .sub{display:none}
+#mute{position:static!important}
+body.ingame #topbar{top:84px}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="hud"></canvas>
+<div id="toast"></div>
+<div id="touch"><div id="tStick"><div id="tBase"></div><div id="tKnob"></div></div><button id="tView">VIEW</button><div id="tFire">FIRE</div></div>
+<div id="topbar"><button id="bHome" title="Home / leave" aria-label="Home">⌂</button><button id="bSet" title="Settings" aria-label="Settings">⚙</button><button id="bHelp" title="How to play" aria-label="How to play">?</button><button id="mute" title="Music" aria-label="Toggle music">♪</button></div>
+<div class="modal" id="settings"><div class="box sbox"><h2>Settings</h2>
+  <label class="srow">Music <input type="range" id="sMusic" min="0" max="100"></label>
+  <label class="srow">Sound effects <input type="range" id="sSfx" min="0" max="100"></label>
+  <label class="srow">Screen shake <input type="checkbox" id="sShake"></label>
+  <label class="srow">Graphics <select id="sQual"><option value="auto">Auto</option><option value="high">High</option><option value="low">Low (faster)</option></select></label>
+  <div class="row" style="justify-content:space-between;margin-top:18px"><button class="danger" id="sLeave">Leave game</button><button class="go" id="sClose">Done</button></div></div></div>
+<div class="modal" id="dlg"><div class="box sbox"><h2 id="dlgT">Leave?</h2><p id="dlgP" style="color:#d7e2d0"></p><div class="row" style="justify-content:flex-end"><button class="alt" id="dlgNo">Stay</button><button class="danger" id="dlgYes">Leave</button></div></div></div>
+<div id="howto"><div class="box"><h2>Briefing, soldier</h2><div id="howBody"></div><div class="row" style="justify-content:flex-end"><button class="go" id="howGo">Ready. Start the battle!</button></div></div></div>
+<div id="again"><button class="go" id="btnAgain">Play again</button><button class="alt" id="btnLobby">Back to lobby</button></div>
+
+<div id="ui">
+  <div class="card" id="menu">
+    <div class="scr on" id="scrHome">
+      <h1>Ricochet <span>Tanks</span></h1>
+      <p class="tag">SHELLS BOUNCE. SO DO YOUR PROBLEMS.</p>
+      <div class="mlist">
+        <button class="mbtn go" id="goSolo"><i>▶</i>Play vs bot</button>
+        <button class="mbtn" data-go="scrOnline"><i>🌐</i>Play online with friends</button>
+        <button class="mbtn" data-go="scrLocal"><i>🎮</i>Same screen multiplayer</button>
+        <div class="mrow"><button class="mbtn sm" id="bSetMenu"><i>⚙</i>Settings</button><button class="mbtn sm" id="bHelpMenu"><i>?</i>How to play</button></div>
+      </div>
+    </div>
+    <div class="scr" id="scrLocal">
+      <button class="back" data-go="scrHome">← Back</button>
+      <h2 class="big">Same screen</h2>
+      <p class="sub">Share a keyboard, or add phones as touch controllers.</p>
+      <div class="mlist">
+        <button class="mbtn go" id="q2"><i>2</i>Two players (WASD + arrows)</button>
+        <button class="mbtn" id="q2b"><i>4</i>Two players + 2 bots</button>
+        <button class="mbtn" id="btnHostLocal"><i>⚙</i>Custom game (phones, bots, names)</button>
+      </div>
+      <p class="hint">Player 1: <b>W A S D</b> + <b>Space</b>. Player 2: <b>arrow keys</b> + <b>Enter</b>. Click the page first so the keys work.</p>
+    </div>
+    <div class="scr" id="scrOnline">
+      <button class="back" data-go="scrHome">← Back</button>
+      <h2 class="big" id="onlineTitle">Play online</h2>
+      <p class="sub">Create a room and send the link or QR code to your friends. They can play on a phone or a computer.</p>
+      <div class="mlist"><button class="mbtn go" id="btnHost"><i>＋</i>Create a room</button></div>
+      <div class="divider">or join a friend's room</div>
+      <div class="row">
+        <input id="code" maxlength="4" placeholder="CODE" autocomplete="off" aria-label="Game code">
+        <input id="jname" maxlength="14" placeholder="Your name" autocomplete="off" aria-label="Your name">
+        <button id="btnJoin">Join</button>
+      </div>
+      <button class="linkbtn" id="usePhone">Use this phone as a controller for a screen near me</button>
+      <p class="err" id="menuErr"></p>
+    </div>
+  </div>
+
+  <div class="card" id="lobby">
+    <button class="back" id="lobbyBack">← Leave room</button>
+    <div class="lobbyTop">
+      <div id="qr" aria-label="QR code for phone controller"></div>
+      <div>
+        <h2>Game code</h2>
+        <div class="bigcode" id="lcode">----</div>
+        <p class="hint" id="qrHint">Scan with a phone to use it as a controller.</p>
+        <p class="hint" id="joinHint"></p>
+        <div id="invite"><input id="inviteUrl" readonly aria-label="Invite link"><button class="alt" id="copyLink">Copy link</button></div>
+      </div>
+    </div>
+    <h2>Players <span id="pcount" style="color:var(--muted);font-weight:500"></span></h2>
+    <div class="plist" id="plist"></div>
+    <div id="hostBar" class="col">
+      <div class="row">
+        <button class="alt" id="addK1">+ Keyboard (WASD, Space)</button>
+        <button class="alt" id="addK2">+ Keyboard (Arrows, Enter)</button>
+        <button class="alt" id="addBot">+ Bot</button>
+      </div>
+      <div class="row">
+        <label for="goal" style="color:var(--muted)">First to</label>
+        <select id="goal"><option>3</option><option selected>5</option><option>7</option><option>10</option></select>
+        <span style="color:var(--muted)">round wins</span>
+        <button class="go" id="btnStart" style="margin-left:auto">Start game</button>
+      </div>
+    </div>
+    <p class="hint" id="waitHint" style="display:none">Waiting for the host to start. Controls: WASD or arrow keys to drive, Space or Enter to fire.</p>
+    <p class="err" id="lobbyErr"></p>
+  </div>
+</div>
+
+<script src="/vendor/qrcode.js"></script>
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.js"}}</script>
+<script type="module" src="/game.js"></script>
+</body>
+</html>
