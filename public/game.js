@@ -635,9 +635,9 @@ const FLOORS = {
 };
 const WALLS = {
   concrete: () => ({ tex: stoneTex, top: '#7a8068' }),
-  sandpanel: () => ({ top: '#4a4236', tex: memo('w-sandpanel', () => tile(256, 256, (x, w, h) => {
-    x.fillStyle = '#c9ad7a'; x.fillRect(0, 0, w, h);
-    for (let i = 0; i < 2; i++) { const g2 = x.createLinearGradient(0, 0, 0, h); g2.addColorStop(0, '#dcc392'); g2.addColorStop(1, '#b8996a'); x.fillStyle = g2; x.fillRect(i * 128 + 5, 22, 118, 190); x.strokeStyle = 'rgba(70,52,30,.6)'; x.lineWidth = 3; x.strokeRect(i * 128 + 5, 22, 118, 190);
+  sandpanel: () => ({ top: '#6a5e4a', tex: memo('w-sandpanel', () => tile(256, 256, (x, w, h) => {
+    x.fillStyle = '#e0c690'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2; i++) { const g2 = x.createLinearGradient(0, 0, 0, h); g2.addColorStop(0, '#f0dcae'); g2.addColorStop(1, '#d2b583'); x.fillStyle = g2; x.fillRect(i * 128 + 5, 22, 118, 190); x.strokeStyle = 'rgba(70,52,30,.6)'; x.lineWidth = 3; x.strokeRect(i * 128 + 5, 22, 118, 190);
       for (const [bx, by] of [[20, 38], [108, 38], [20, 196], [108, 196]]) { x.fillStyle = '#6b5a40'; x.beginPath(); x.arc(i * 128 + bx, by, 5, 0, 6.28); x.fill(); x.fillStyle = 'rgba(255,240,200,.5)'; x.beginPath(); x.arc(i * 128 + bx - 1, by - 1, 2, 0, 6.28); x.fill(); } }
     x.fillStyle = '#3a342c'; x.fillRect(0, 0, w, 20);
     x.save(); x.beginPath(); x.rect(0, 222, w, 34); x.clip(); x.fillStyle = '#e6b52a'; x.fillRect(0, 222, w, 34); x.fillStyle = '#1d1d1a'; for (let k = -2; k < 18; k++) { x.beginPath(); x.moveTo(k * 24, 256); x.lineTo(k * 24 + 12, 256); x.lineTo(k * 24 + 34, 222); x.lineTo(k * 24 + 22, 222); x.fill(); } x.restore();
@@ -700,7 +700,7 @@ const STY = {
   toy:      { sky: ['#6fc0ff', '#b0e2ff', '#e8f8ff'], haze: '#d4eeff', near: 160, far: 520, sun: '#ffffff', sunI: 1.05, hs: '#ffffff', hg: '#9bb8ff', hemiI: 1.05, ground: '#2a62c4', floor: 'baseplate', wall: 'lego', scen: 'toy' },
   arcade:   { sky: ['#3aa4ff', '#8fd8ff', '#dff6ff'], haze: '#cdeeff', near: 170, far: 520, sun: '#ffffff', sunI: 1.0, hs: '#ffffff', hg: '#9fdc8a', hemiI: 1.05, ground: '#4fae45', floor: 'grass', wall: 'pixel', scen: 'arcade' },
   ice:      { sky: ['#78aee6', '#b9d6f0', '#e8f2fb'], haze: '#d7e7f4', near: 120, far: 420, sun: '#fff6e0', sunI: 1.0, hs: '#dcecff', hg: '#c0d4ea', hemiI: 1.05, ground: '#e6f0f9', floor: 'snow', wall: 'rock', scen: 'alpine' },
-  phase:    { sky: ['#03040c', '#080b1e', '#171538'], haze: '#0a0b1c', near: 120, far: 520, sun: '#a9c4ff', sunI: 0.75, hs: '#6c7fd0', hg: '#222640', hemiI: 0.8, ground: '#0b0c1a', floor: 'scifi', wall: 'scifi', scen: 'space', stars: true },
+  phase:    { sky: ['#03040c', '#080b1e', '#171538'], haze: '#0a0b1c', near: 120, far: 520, sun: '#c4d6ff', sunI: 0.95, hs: '#8ea0e0', hg: '#2c3050', hemiI: 1.0, ground: '#0b0c1a', floor: 'scifi', wall: 'scifi', scen: 'space', stars: true },
   foundry:  { sky: ['#2c231d', '#54402f', '#86654a'], haze: '#6a5240', near: 60, far: 300, sun: '#ffd0a0', sunI: 0.8, hs: '#c9a07a', hg: '#4a382c', hemiI: 0.85, ground: '#46382c', floor: 'metal', wall: 'rust', scen: 'foundry' },
   relic:    { sky: ['#4ea776', '#a5dcae', '#e4f4c8'], haze: '#bcdfae', near: 80, far: 360, sun: '#fff3c0', sunI: 0.95, hs: '#d8f4cc', hg: '#4f7a36', hemiI: 1.0, ground: '#33642e', floor: 'moss', wall: 'ruin', scen: 'jungle' },
 };
@@ -744,11 +744,15 @@ function ensureScenery(key, W, H) {
     for (let i = 0; i < 22; i++) { const [px, pz] = edge(); bk.add(new THREE.DodecahedronGeometry(1, 0), toon(pick(['#59607a', '#6c7390', '#474d66'])), { p: [px, rnd(0, 6), pz], s: [rnd(1.5, 4), rnd(1.5, 3), rnd(1.5, 4)], r: [rnd(0, 3), rnd(0, 3), 0], o: false }); }
     for (let i = 0; i < 12; i++) { const [px, pz] = edge(); bk.add(cyl, toon('#c9d2e6'), { p: [px, 6, pz], s: [0.8, 12, 0.8], o: false }); bk.add(sph, new THREE.MeshBasicMaterial({ color: i % 2 ? '#1de2ff' : '#ff9a2e' }), { p: [px, 12.4, pz], s: [0.9, 0.9, 0.9], o: false }); }
   } else if (key === 'foundry') {
+    const cu = toon('#b8742c'), cu2 = toon('#8a5522');
+    for (const [px, pz, len, ang] of [[W / 2, -9, W + 20, 0], [W / 2, H + 9, W + 20, 0], [-9, H / 2, H + 20, 1], [W + 9, H / 2, H + 20, 1]]) { bk.add(cyl, cu, { p: [px, 11, pz], r: ang ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2], s: [1.3, len, 1.3], o: false }); for (let k = -3; k <= 3; k++) bk.add(cyl, cu2, { p: ang ? [px, 11, pz + k * len / 7] : [px + k * len / 7, 11, pz], r: ang ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2], s: [1.6, 0.7, 1.6], o: false }); }
     const dk = toon('#3a312b'), rt = toon('#8a4a2a'), mt = toon('#7a7068'), bk2 = new THREE.MeshBasicMaterial({ color: '#ffb040' });
     ring(14, 130, 210, (x, z, a, i) => { const h = rnd(30, 70); bk.add(cyl, i % 2 ? dk : rt, { p: [x, h / 2, z], s: [rnd(4, 7), h, rnd(4, 7)], o: false }); bk.add(cyl, bk2, { p: [x, h, z], s: [4.4, 0.6, 4.4], o: false }); });
     for (let i = 0; i < 24; i++) { const [px, pz] = edge(); bk.add(cyl, mt, { p: [px, 1.6, pz], r: [0, 0, Math.PI / 2], s: [1.1, rnd(8, 18), 1.1], o: false }); }
     for (let i = 0; i < 12; i++) { const [px, pz] = edge(); bk.add(sph, rt, { p: [px, 3, pz], s: [3.2, 3.2, 3.2], o: false }); bk.add(box, dk, { p: [px + 5, 1.2, pz], s: [3, 2.4, 3], o: false }); }
   } else if (key === 'jungle') {
+    const vn = toon('#2f7a36');
+    for (let i = 0; i < 40; i++) { const [px, pz] = edge(), hh = rnd(5, 12); bk.add(cyl, vn, { p: [px, 14 - hh / 2, pz], s: [0.12, hh, 0.12], o: false }); bk.add(sph, toon('#58b04a'), { p: [px, 14 - hh, pz], s: [0.5, 0.9, 0.5], o: false }); }
     const tr = toon('#6a4a2a'), l1 = toon('#2f8a3a'), l2 = toon('#47a548'), l3 = toon('#1f6a34'), st = toon('#9aa282'), mo = toon('#6f8a52');
     for (let i = 0; i < 42; i++) { const [px, pz] = edge(), h = rnd(9, 20); bk.add(cyl, tr, { p: [px, h / 2, pz], s: [rnd(0.8, 1.4), h, rnd(0.8, 1.4)], o: false }); for (let k = 0; k < 4; k++) bk.add(sph, pick([l1, l2, l3]), { p: [px + rnd(-2.5, 2.5), h + rnd(-1.5, 2), pz + rnd(-2.5, 2.5)], s: [rnd(3, 5.5), rnd(2, 3.6), rnd(3, 5.5)], o: false }); }
     ring(12, 150, 240, (x, z, a, i) => { const h = rnd(22, 46); for (let k = 0; k < 5; k++) bk.add(box, k % 2 ? st : mo, { p: [x, k * 6 + 3, z], s: [(5 - k) * 7 + 6, 6, (5 - k) * 7 + 6], r: [0, a, 0], o: false }); });
@@ -876,6 +880,55 @@ function buildWorld(m) {
   syncGates(S.gates.length ? 0 : -1); redrawMini(); S.styleKey = mode; applyQuality();
 }
 const COLS_ = 12, ROWS_ = 8;
+
+function scatterDetail(mode, R) {              // lots of tiny floor details: flat decals and low bits, no collision
+  const bk = makeBaker(), { W, H } = R, rr = (a, b) => a + Math.random() * (b - a);
+  const BXg = new THREE.BoxGeometry(1, 1, 1), CYg = new THREE.CylinderGeometry(1, 1, 1, 8), SPg = new THREE.SphereGeometry(1, 7, 5), CNg = new THREE.ConeGeometry(1, 1, 6), PLg = new THREE.CircleGeometry(1, 14);
+  const cache = {}, lam = (c) => cache['l' + c] || (cache['l' + c] = new THREE.MeshLambertMaterial({ color: c })), fl = (c, o = 1) => cache['f' + c + o] || (cache['f' + c + o] = new THREE.MeshBasicMaterial({ color: c, transparent: o < 1, opacity: o, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const at = () => [rr(1.5, W - 1.5), rr(1.5, H - 1.5)];
+  const disc = (m, x, z, r, sy = 1, rot = 0) => bk.add(PLg, m, { p: [x, 0.07, z], r: [-Math.PI / 2, 0, rot], s: [r, r * sy, 1], o: false });
+  if (mode === 'dust') {
+    const m1 = lam('#9c7c52'), m2 = lam('#c8a672'), m3 = lam('#6f8a3a'), tread = fl('#7a5a35', 0.5);
+    for (let i = 0; i < 260; i++) { const [x, z] = at(), s = rr(0.08, 0.3); bk.add(SPg, i % 3 ? m1 : m2, { p: [x, s * 0.4, z], s: [s * 1.3, s * 0.7, s], o: false }); }
+    for (let i = 0; i < 40; i++) { const [x, z] = at(); disc(tread, x, z, rr(0.6, 1.8), 0.4, rr(0, 3)); }
+    for (let i = 0; i < 26; i++) { const [x, z] = at(); for (let k = 0; k < 4; k++) bk.add(CNg, m3, { p: [x + rr(-0.3, 0.3), 0.35, z + rr(-0.3, 0.3)], s: [0.1, 0.7, 0.1], r: [rr(-0.3, 0.3), 0, rr(-0.3, 0.3)], o: false }); }
+  } else if (mode === 'blackout') {
+    const pud = fl('#6f9ad0', 0.28), paint = fl('#e8d98a', 0.5), man = fl('#161a24', 0.9), rim = fl('#4a5568', 0.9);
+    for (let i = 0; i < 40; i++) { const [x, z] = at(); disc(pud, x, z, rr(0.9, 2.6), rr(0.5, 1), rr(0, 3)); }
+    for (let i = 0; i < 12; i++) { const [x, z] = at(); disc(rim, x, z, 1.05); disc(man, x, z, 0.9); }
+    for (let i = 0; i < 30; i++) { const [x, z] = at(), a = rr(0, 3); bk.add(BXg, paint, { p: [x, 0.07, z], r: [0, a, 0], s: [rr(1.2, 2.4), 0.02, 0.2], o: false }); }
+    for (let i = 0; i < 90; i++) { const [x, z] = at(); bk.add(BXg, lam('#3a3f4c'), { p: [x, 0.1, z], r: [0, rr(0, 3), 0], s: [rr(0.1, 0.3), 0.08, rr(0.1, 0.3)], o: false }); }
+  } else if (mode === 'toy') {
+    const cols = ['#e63a3a', '#ffcc1f', '#2fb455', '#2f7cf0', '#ff8a2a'];
+    for (let i = 0; i < 120; i++) { const [x, z] = at(), m = lam(cols[i % 5]); bk.add(BXg, m, { p: [x, 0.07, z], r: [0, rr(0, 3), 0], s: [rr(0.22, 0.45), 0.12, rr(0.14, 0.3)], o: false }); }
+    for (let i = 0; i < 40; i++) { const [x, z] = at(), m = lam(cols[i % 5]); bk.add(CYg, m, { p: [x, 0.12, z], s: [0.3, 0.12, 0.3], o: false }); bk.add(CYg, m, { p: [x, 0.22, z], s: [0.15, 0.08, 0.15], o: false }); }
+  } else if (mode === 'arcade') {
+    const fl1 = lam('#ffffff'), fl2 = lam('#ffd85b'), fl3 = lam('#ff7ab0'), st = lam('#9aa0a8');
+    for (let i = 0; i < 110; i++) { const [x, z] = at(), m = [fl1, fl2, fl3][i % 3]; bk.add(BXg, lam('#3f9a39'), { p: [x, 0.2, z], s: [0.1, 0.4, 0.1], o: false }); bk.add(BXg, m, { p: [x, 0.5, z], s: [0.3, 0.2, 0.3], o: false }); bk.add(BXg, fl2, { p: [x, 0.62, z], s: [0.12, 0.1, 0.12], o: false }); }
+    for (let i = 0; i < 70; i++) { const [x, z] = at(), s = rr(0.15, 0.4); bk.add(BXg, st, { p: [x, s / 2, z], s: [s, s, s], o: false }); }
+  } else if (mode === 'ice') {
+    const sn = lam('#ffffff'), fr = fl('#bfe8ff', 0.4), ic = lam('#a8e6ff');
+    for (let i = 0; i < 180; i++) { const [x, z] = at(), s = rr(0.15, 0.5); bk.add(SPg, sn, { p: [x, s * 0.2, z], s: [s * 1.4, s * 0.5, s], o: false }); }
+    for (let i = 0; i < 50; i++) { const [x, z] = at(); disc(fr, x, z, rr(0.8, 2), 0.6, rr(0, 3)); }
+    for (let i = 0; i < 30; i++) { const [x, z] = at(), s = rr(0.2, 0.5); bk.add(CNg, ic, { p: [x, s, z], s: [s * 0.5, s * 2, s * 0.5], o: false }); }
+  } else if (mode === 'phase') {
+    const cy = new THREE.MeshBasicMaterial({ color: '#35e6ff' }), am = new THREE.MeshBasicMaterial({ color: '#ff9a2e' }), pn = fl('#2a3a66', 0.7);
+    for (let i = 0; i < 140; i++) { const [x, z] = at(); bk.add(BXg, i % 4 ? cy : am, { p: [x, 0.08, z], s: [rr(0.3, 1.1), 0.03, 0.08], r: [0, Math.random() < 0.5 ? 0 : Math.PI / 2, 0], o: false }); }
+    for (let i = 0; i < 40; i++) { const [x, z] = at(); disc(pn, x, z, rr(0.6, 1.2)); }
+  } else if (mode === 'foundry') {
+    const oil = fl('#0a0806', 0.5), rv = lam('#8a7a6a'), cu = lam('#b8742c'), gr = lam('#3a3430');
+    for (let i = 0; i < 36; i++) { const [x, z] = at(); disc(oil, x, z, rr(0.7, 2), rr(0.5, 1), rr(0, 3)); }
+    for (let i = 0; i < 140; i++) { const [x, z] = at(); bk.add(CYg, rv, { p: [x, 0.08, z], s: [0.14, 0.08, 0.14], o: false }); }
+    for (let i = 0; i < 40; i++) { const [x, z] = at(); bk.add(BXg, i % 2 ? cu : gr, { p: [x, 0.1, z], r: [0, rr(0, 3), 0], s: [rr(0.3, 0.9), 0.1, 0.12], o: false }); }
+  } else if (mode === 'relic') {
+    const lf = [lam('#4f8a35'), lam('#7a9a3a'), lam('#a8883a')], mo = lam('#3f7a32'), st = lam('#8a8c74');
+    for (let i = 0; i < 200; i++) { const [x, z] = at(); disc(fl(['#4f8a35', '#7a9a3a', '#a8883a'][i % 3], 0.85), x, z, rr(0.15, 0.4), 0.55, rr(0, 3)); }
+    for (let i = 0; i < 50; i++) { const [x, z] = at(), s = rr(0.2, 0.7); bk.add(SPg, mo, { p: [x, s * 0.25, z], s: [s, s * 0.45, s], o: false }); }
+    for (let i = 0; i < 30; i++) { const [x, z] = at(); for (let k = 0; k < 5; k++) bk.add(CNg, lf[0], { p: [x, 0.5, z], s: [0.14, 1.0, 0.14], r: [rr(-0.9, 0.9), rr(0, 6), 0.9 * (k - 2) / 2], o: false }); }
+    for (let i = 0; i < 40; i++) { const [x, z] = at(), s = rr(0.15, 0.4); bk.add(BXg, st, { p: [x, s / 2, z], r: [0, rr(0, 3), 0], s: [s * 1.3, s, s], o: false }); }
+  } else return;
+  bk.build(world, false);
+}
 function syncGates(open) {
   if (open < 0 || !S.gates.length) return; let changed = false;
   for (const gt of S.gates) {
@@ -887,9 +940,14 @@ function syncGates(open) {
 }
 function buildModeObjects(mode, W, H, C) {
   const R = S.round;
+  scatterDetail(mode, R);
   if (mode === 'dust' || mode === 'foundry') {              // gold-capped corner posts
     const pm = toon(mode === 'dust' ? '#b59a68' : '#4a4038'), cap = new THREE.MeshBasicMaterial({ color: mode === 'dust' ? '#ffc760' : '#ffad48' });
     for (const [px, pz] of [[0, 0], [R.W, 0], [0, R.H], [R.W, R.H]]) { const p = meshOf(new THREE.BoxGeometry(2.2, WALL_H + 0.8, 2.2), pm); p.position.set(px, (WALL_H + 0.8) / 2, pz); world.add(p); const c2 = meshOf(new THREE.BoxGeometry(2.4, 0.4, 2.4), cap); c2.position.set(px, WALL_H + 1.0, pz); world.add(c2); }
+  }
+  if (mode === 'arcade') {                                   // ammo alcoves (decor)
+    const gm = new THREE.MeshBasicMaterial({ color: '#ffd85b' }), pm2 = toon('#8a6a3a');
+    for (const [ci, cj] of [[2, 1], [9, 1], [2, 6], [9, 6]]) { const bx = (ci + 0.5) * C, bz = (cj + 0.5) * C - (cj < 4 ? 2.4 : -2.4) * 0; const pad = meshOf(new THREE.BoxGeometry(5, 0.18, 3), pm2); pad.position.set(bx, 0.1, bz); world.add(pad); for (let k = -1; k <= 1; k++) { const sh = meshOf(new THREE.CylinderGeometry(0.28, 0.28, 1.3, 8), gm); sh.position.set(bx + k * 1.2, 0.8, bz); world.add(sh); const tip = meshOf(new THREE.ConeGeometry(0.28, 0.5, 8), toon('#ff9a3d')); tip.position.set(bx + k * 1.2, 1.7, bz); world.add(tip); } }
   }
   if (mode === 'dust') {                                    // amber beacons along the safe edge
     S.mx.beacons = []; const bm = new THREE.MeshBasicMaterial({ color: '#ffc760' });
