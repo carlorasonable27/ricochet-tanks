@@ -635,10 +635,19 @@ const FLOORS = {
 };
 const WALLS = {
   concrete: () => ({ tex: stoneTex, top: '#7a8068' }),
+  sandpanel: () => ({ top: '#4a4236', tex: memo('w-sandpanel', () => tile(256, 256, (x, w, h) => {
+    x.fillStyle = '#c9ad7a'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2; i++) { const g2 = x.createLinearGradient(0, 0, 0, h); g2.addColorStop(0, '#dcc392'); g2.addColorStop(1, '#b8996a'); x.fillStyle = g2; x.fillRect(i * 128 + 5, 22, 118, 190); x.strokeStyle = 'rgba(70,52,30,.6)'; x.lineWidth = 3; x.strokeRect(i * 128 + 5, 22, 118, 190);
+      for (const [bx, by] of [[20, 38], [108, 38], [20, 196], [108, 196]]) { x.fillStyle = '#6b5a40'; x.beginPath(); x.arc(i * 128 + bx, by, 5, 0, 6.28); x.fill(); x.fillStyle = 'rgba(255,240,200,.5)'; x.beginPath(); x.arc(i * 128 + bx - 1, by - 1, 2, 0, 6.28); x.fill(); } }
+    x.fillStyle = '#3a342c'; x.fillRect(0, 0, w, 20);
+    x.save(); x.beginPath(); x.rect(0, 222, w, 34); x.clip(); x.fillStyle = '#e6b52a'; x.fillRect(0, 222, w, 34); x.fillStyle = '#1d1d1a'; for (let k = -2; k < 18; k++) { x.beginPath(); x.moveTo(k * 24, 256); x.lineTo(k * 24 + 12, 256); x.lineTo(k * 24 + 34, 222); x.lineTo(k * 24 + 22, 222); x.fill(); } x.restore();
+    speck(x, w, h, 2200, ['rgba(90,60,30,.18)', 'rgba(255,240,210,.12)']); crack(x, w, h, 3, 'rgba(60,40,20,.35)');
+  })) }),
   brick: () => ({ top: '#4a3a3a', tex: memo('w-brick', () => tile(256, 256, (x, w, h) => {
     x.fillStyle = '#5b5560'; x.fillRect(0, 0, w, h);
     for (let r = 0; r < 8; r++) for (let q = -1; q < 4; q++) { const ox = (r % 2) * 32, bx = q * 64 + ox; x.fillStyle = `hsl(${12 + Math.random() * 10},${38 + Math.random() * 14}%,${26 + Math.random() * 12}%)`; x.fillRect(bx + 2, r * 32 + 2, 60, 28); x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(bx + 2, r * 32 + 2, 60, 3); }
     speck(x, w, h, 1800, ['rgba(0,0,0,.2)', 'rgba(255,255,255,.07)']);
+    x.fillStyle = '#5f6677'; x.fillRect(0, 222, w, 34); x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(0, 222, w, 3); x.fillStyle = 'rgba(0,0,0,.3)'; x.fillRect(0, 252, w, 4);
     for (let i = 0; i < 5; i++) { const sx = Math.random() * w, g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(20,30,40,.0)'); g.addColorStop(1, 'rgba(20,30,40,.35)'); x.fillStyle = g; x.fillRect(sx, 0, 4 + Math.random() * 5, h); }
   })) }),
   lego: () => ({ top: '#ffffff', tex: memo('w-lego', () => tile(128, 128, (x, w, h) => {
@@ -686,7 +695,7 @@ function skyTexture(cols, stars) {
   });
 }
 const STY = {
-  dust:     { sky: ['#c88650', '#e2ad6e', '#e8bf86'], haze: '#d9a064', near: 18, far: 135, sun: '#ffc98a', sunI: 0.85, hs: '#f0c58e', hg: '#b88050', hemiI: 0.95, ground: '#d49f58', floor: 'sand', wall: 'concrete', scen: 'desert' },
+  dust:     { sky: ['#c88650', '#e2ad6e', '#e8bf86'], haze: '#d9a064', near: 18, far: 135, sun: '#ffc98a', sunI: 0.85, hs: '#f0c58e', hg: '#b88050', hemiI: 0.95, ground: '#d49f58', floor: 'sand', wall: 'sandpanel', scen: 'desert' },
   blackout: { sky: ['#04060c', '#0c1220', '#18222f'], haze: '#0b1018', near: 55, far: 260, sun: '#a8bce8', sunI: 0.8, hs: '#7d92c8', hg: '#2c3446', hemiI: 1.0, ground: '#10151e', floor: 'asphalt', wall: 'brick', scen: 'city' },
   toy:      { sky: ['#6fc0ff', '#b0e2ff', '#e8f8ff'], haze: '#d4eeff', near: 160, far: 520, sun: '#ffffff', sunI: 1.05, hs: '#ffffff', hg: '#9bb8ff', hemiI: 1.05, ground: '#2a62c4', floor: 'baseplate', wall: 'lego', scen: 'toy' },
   arcade:   { sky: ['#3aa4ff', '#8fd8ff', '#dff6ff'], haze: '#cdeeff', near: 170, far: 520, sun: '#ffffff', sunI: 1.0, hs: '#ffffff', hg: '#9fdc8a', hemiI: 1.05, ground: '#4fae45', floor: 'grass', wall: 'pixel', scen: 'arcade' },
@@ -815,6 +824,7 @@ function buildWorld(m) {
   const { W, H, C, rects } = S.round;
   const classicTheme = THEMES[(m.rects.length * 7 + Math.floor(m.W)) % THEMES.length];
   ensureScenery(({ dust: 'desert', blackout: 'city', toy: 'toy', arcade: 'arcade', ice: 'alpine', phase: 'space', foundry: 'foundry', relic: 'jungle' })[mode] || 'desert', W, H);
+  S.classicTheme = classicTheme;
   const sty = setStyle(mode, classicTheme);
   const ft = FLOORS[sty.floor](); ft.repeat.set((W + 54) / C, (H + 54) / C);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W + 54, H + 54), new THREE.MeshLambertMaterial({ map: ft }));
@@ -877,6 +887,14 @@ function syncGates(open) {
 }
 function buildModeObjects(mode, W, H, C) {
   const R = S.round;
+  if (mode === 'dust' || mode === 'foundry') {              // gold-capped corner posts
+    const pm = toon(mode === 'dust' ? '#b59a68' : '#4a4038'), cap = new THREE.MeshBasicMaterial({ color: mode === 'dust' ? '#ffc760' : '#ffad48' });
+    for (const [px, pz] of [[0, 0], [R.W, 0], [0, R.H], [R.W, R.H]]) { const p = meshOf(new THREE.BoxGeometry(2.2, WALL_H + 0.8, 2.2), pm); p.position.set(px, (WALL_H + 0.8) / 2, pz); world.add(p); const c2 = meshOf(new THREE.BoxGeometry(2.4, 0.4, 2.4), cap); c2.position.set(px, WALL_H + 1.0, pz); world.add(c2); }
+  }
+  if (mode === 'dust') {                                    // amber beacons along the safe edge
+    S.mx.beacons = []; const bm = new THREE.MeshBasicMaterial({ color: '#ffc760' });
+    for (let k = 0; k < 5; k++) { const z = (k + 0.5) * (R.H / 5), post = meshOf(new THREE.CylinderGeometry(0.14, 0.18, 3.4, 8), toon('#4a3f30')); post.position.set(-2.6, 1.7, z); world.add(post); const lamp = meshOf(new THREE.SphereGeometry(0.5, 10, 8), bm.clone()); lamp.position.set(-2.6, 3.7, z); world.add(lamp); S.mx.beacons.push(lamp); }
+  }
   if (mode === 'blackout') {
     for (let i = 0; i < 6; i++) {
       const cx = (i % 3) * 4 * C + 2 * C, cz = Math.floor(i / 3) * 4 * C + 2 * C;
@@ -1062,6 +1080,7 @@ function updateModeWorld(sim, now, dt, locals) {
     else if (edge === 2) { st.scale.set(W + 80, 1, f + 40); st.position.set(W / 2, 6, (f - 40) / 2); ln.scale.set(W, 1.6, 1); ln.position.set(W / 2, 0.12, f + C); }
     else { st.scale.set(W + 80, 1, f + 40); st.position.set(W / 2, 6, H - (f - 40) / 2); ln.scale.set(W, 1.6, 1); ln.position.set(W / 2, 0.12, H - f - C); }
     mx.tex.offset.x += dt * 0.05;
+    if (mx.beacons) mx.beacons.forEach((b, i) => { b.material.color.set(Math.sin(now / 260 + i * 1.1) > -0.2 ? '#ffc760' : '#5a4a30'); });
     ln.visible = step < max; ln.material.opacity = tn < 3 ? 0.5 + 0.5 * Math.sin(now / 60) : 0.55 + 0.25 * Math.sin(now / 300);
     mx.warn = tn < 3 && step < max;
     if (f > 0.3 && Math.random() < 0.7) { const a = Math.random(), x = edge === 0 ? f : edge === 1 ? W - f : a * W, z = edge === 2 ? f : edge === 3 ? H - f : a * H; addFx({ x, y: 1 + Math.random() * 4, z, vx: edge === 0 ? 5 : edge === 1 ? -5 : 0, vz: edge === 2 ? 5 : edge === 3 ? -5 : 0, life: 1.6, size: 5, grow: 7, color: '#d6994f', op: 0.45, drag: 0.6 }); }
@@ -1103,7 +1122,7 @@ function updateModeWorld(sim, now, dt, locals) {
   for (const [id, m] of decoyMeshes) if (!(sim.dc || []).some((e) => e[0] === id)) { scene.remove(m); decoyMeshes.delete(id); }
   for (const e of sim.dc || []) {
     let m = decoyMeshes.get(e[0]);
-    if (!m) { const o = pById(e[4]); m = makeTank(o ? o.color : '#ffffff', ' ', o ? o.skin : 'std'); const holo = new THREE.MeshBasicMaterial({ color: o ? o.color : '#fff', wireframe: true, transparent: true, opacity: 0.7 }); m.traverse((c) => { if (c.isMesh) c.material = holo; }); m.userData.marker.visible = false; m.userData.ghosts.forEach((g) => (g.visible = false)); m.userData.sh.visible = false; decoyMeshes.set(e[0], m); }
+    if (!m) { const o = pById(e[4]); m = makeTank(o ? o.color : '#ffffff', ' ', o ? o.skin : 'std', S.mode); const holo = new THREE.MeshBasicMaterial({ color: o ? o.color : '#fff', wireframe: true, transparent: true, opacity: 0.7 }); m.traverse((c) => { if (c.isMesh) c.material = holo; }); m.userData.marker.visible = false; m.userData.ghosts.forEach((g) => (g.visible = false)); m.userData.sh.visible = false; decoyMeshes.set(e[0], m); }
     m.position.set(e[1], 0, e[2]); m.rotation.y = -e[3]; m.visible = true; m.userData.marker.visible = false;
   }
 }
@@ -1180,12 +1199,23 @@ function skinTex(id) {
     const t = srgb(new THREE.CanvasTexture(c)); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
   })());
 }
-function makeTank(color, name, skin) {
+const TANK_THEME = {
+  dust:     { steel: '#b9ab8c', olive: '#6e6446', dark: '#3a352c' },
+  blackout: { steel: '#5d6679', olive: '#3a3f78', dark: '#1a1c24', extra: (bk, m) => { const lamp = new THREE.MeshBasicMaterial({ color: '#fff3c4' }); for (const z of [-0.7, 0.7]) bk.add(BX, lamp, { p: [2.36, 1.0, z], s: [0.12, 0.26, 0.4], o: false }); } },
+  toy:      { steel: '#f2f2f2', olive: '#f6c820', dark: '#3a4a7a', orange: '#f6c820', extra: (bk, m) => { const y = new THREE.MeshBasicMaterial({ color: '#f6c820' }); for (let i = -2; i <= 2; i++) for (const z of [-0.6, 0.6]) bk.add(CY, y, { p: [-0.4 + i * 0.5, 2.22, z], s: [0.16, 0.14, 0.16], o: false }); bk.add(CY, y, { p: [-0.1, 3.0, 0], s: [0.9, 0.12, 0.9], o: false }); } },
+  arcade:   { steel: '#d2dae8', olive: '#4a9cff', dark: '#262b44', orange: '#ffd85b' },
+  ice:      { steel: '#eef5fb', olive: '#dbe8f4', dark: '#2a3550', extra: (bk, m) => { const w = new THREE.MeshLambertMaterial({ color: '#ffffff' }); bk.add(HEMI, w, { p: [-0.1, 2.95, 0], s: [0.8, 0.28, 0.8], o: false }); bk.add(BX, w, { p: [0.2, 1.62, 0.9], s: [1.4, 0.12, 0.5], o: false }); bk.add(BX, w, { p: [0.2, 1.62, -0.9], s: [1.4, 0.12, 0.5], o: false }); } },
+  phase:    { steel: '#e9eef5', olive: '#d4dbe6', dark: '#1f2638', extra: (bk, m) => { const c = new THREE.MeshBasicMaterial({ color: '#35e6ff' }); for (const z of [-1.04, 1.04]) bk.add(BX, c, { p: [0.2, 1.3, z], s: [2.8, 0.1, 0.05], o: false }); for (const z of [-0.6, 0.6]) bk.add(BX, c, { p: [2.38, 1.0, z], s: [0.1, 0.18, 0.34], o: false }); } },
+  foundry:  { steel: '#b27a44', olive: '#3b302a', dark: '#241d19', orange: '#ffad48', extra: (bk, m) => { const br = toon('#b8742c'); bk.add(CY, br, { p: [-1.3, 2.4, 0.9], s: [0.2, 1.0, 0.2] }); bk.add(CY, br, { p: [-1.1, 2.95, 0.9], r: [0, 0, Math.PI / 2], s: [0.2, 0.5, 0.2], o: false }); bk.add(SP, toon('#d8d8d8'), { p: [-0.85, 3.2, 0.9], s: [0.28, 0.28, 0.28], o: false }); } },
+  relic:    { steel: '#b4a57e', olive: '#76803f', dark: '#2c3322', extra: (bk, m) => { const mo = toon('#4f8a35'); for (const [x, z, s] of [[-0.5, 0.5, 0.42], [0.2, -0.6, 0.34], [-1.2, -0.3, 0.3], [0.9, 0.3, 0.26]]) bk.add(SP, mo, { p: [x, 2.45 + (x > 0 ? 0.25 : 0), z], s: [s, s * 0.6, s], o: false }); } },
+};
+function makeTank(color, name, skin, theme) {
   const g = new THREE.Group(), root = new THREE.Group(); root.scale.setScalar(0.86); g.add(root);
   const col = new THREE.Color(color);
   const body = skin === 'gold' ? new THREE.Color('#ffc42e') : col, sk = skinTex(skin);
-  const paint = toon(body.clone(), { map: sk }), paint2 = toon(body.clone().lerp(new THREE.Color('#ffffff'), 0.2), { map: sk }), shade = toon(col.clone().multiplyScalar(0.5)), olive = toon('#5d6148');
-  const steel = toon('#a9b2bc'), dark = toon('#2b2b32'), orange = toon('#f08a24'), gold = new THREE.MeshBasicMaterial({ color: '#ffd45c' });
+  const paint = toon(body.clone(), { map: sk }), paint2 = toon(body.clone().lerp(new THREE.Color('#ffffff'), 0.2), { map: sk }), shade = toon(col.clone().multiplyScalar(0.5)), olive = toon((TANK_THEME[theme] || {}).olive || '#5d6148');
+  const TH = TANK_THEME[theme] || {};
+  const steel = toon(TH.steel || '#a9b2bc'), dark = toon(TH.dark || '#2b2b32'), orange = toon(TH.orange || '#f08a24'), gold = new THREE.MeshBasicMaterial({ color: '#ffd45c' });
   const bk = makeBaker(), bkBarrel = makeBaker();
   const treads = [], treadMeshes = [];
   for (const z of [-1.3, 1.3]) {
@@ -1223,6 +1253,7 @@ function makeTank(color, name, skin) {
   bk.add(SP, gold, { p: [0.7, 2.75, 0], s: [0.3, 0.3, 0.3], o: false });
   bk.add(CY, shade, { p: [-0.6, 3.1, 0], s: [0.3, 0.3, 0.3] });
   for (const z of [-0.8, 0.8]) bk.add(SP, steel, { p: [0.1, 2.45, z * 0.9], s: [0.1, 0.1, 0.1], o: false });
+  if (TH.extra) TH.extra(bk, { paint, paint2, shade, steel, dark, gold });
   const bodyMeshes = bk.build(root, true, outlineMat);
   { const st = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), starMat); st.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); st.position.set(-0.55, 2.17, 0); root.add(st); }
   const ghostMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.36, depthWrite: false }); ghostMat.depthFunc = THREE.GreaterDepth;   // only where something hides the tank
@@ -1241,7 +1272,7 @@ function makeTank(color, name, skin) {
   const sh = new THREE.Mesh(new THREE.SphereGeometry(2.7, 24, 16), new THREE.MeshBasicMaterial({ color: '#5fe3ff', transparent: true, opacity: 0.26, depthWrite: false }));
   sh.position.y = 1.4; sh.visible = false; g.add(sh);
   const marker = markerSprite(color, name); g.add(marker);
-  g.userData = { sh, marker, color, name, skin, flash, barrel, treads, ghosts, mats: [paint, paint2, shade], orig: [paint.color.clone(), paint2.color.clone(), shade.color.clone()], wreck: false, recoil: 0, flashT: 0, px: 0, pz: 0, smokeT: 0, dustT: 0, exT: 0 };
+  g.userData = { sh, marker, color, name, skin, theme, flash, barrel, treads, ghosts, mats: [paint, paint2, shade], orig: [paint.color.clone(), paint2.color.clone(), shade.color.clone()], wreck: false, recoil: 0, flashT: 0, px: 0, pz: 0, smokeT: 0, dustT: 0, exT: 0 };
   scene.add(g);
   return g;
 }
@@ -1819,6 +1850,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
   updateFx(dt); S.shake = (S.shake || 0) * Math.exp(-dt * 6);
   if ($('ui').classList.contains('off') === false || !S.round) { renderMenu(now, dt); return; }
+  if (S.styleKey === 'menu') { S.mode = S.round.mode; S.styleKey = S.round.mode; setStyle(S.round.mode, S.classicTheme); applyQuality(); const { W: rw, H: rh } = S.round; sun.target.position.set(rw / 2, 0, rh / 2); sun.position.set(rw / 2 + 70, 140, rh / 2 + 60); }   // a menu frame can slip in between the round message and the UI closing
   fpsAcc += dt; if (++fpsN >= 60) { if (fpsAcc / fpsN > 0.032 && CFG.quality === 'auto' && !qLow) { qLow = true; applyQuality(); } fpsAcc = fpsN = 0; }
   menuG.visible = false; world.visible = true; if (menuTank) menuTank.visible = false; for (const m of tankMeshes.values()) m.visible = true;
   const sim = sample(now); if (!sim) return;
@@ -1836,7 +1868,7 @@ function frame(now) {
   for (const [pid, tk] of sim.tanks) {
     const meta = pById(pid); if (!meta) continue;
     let m = tankMeshes.get(pid);
-    if (!m || m.userData.color !== meta.color || m.userData.name !== meta.name || m.userData.skin !== meta.skin) { if (m) scene.remove(m); m = makeTank(meta.color, meta.name, meta.skin); tankMeshes.set(pid, m); m.userData.px = tk.x; m.userData.pz = tk.z; }
+    if (!m || m.userData.color !== meta.color || m.userData.name !== meta.name || m.userData.skin !== meta.skin || m.userData.theme !== S.mode) { if (m) scene.remove(m); m = makeTank(meta.color, meta.name, meta.skin, S.mode); tankMeshes.set(pid, m); m.userData.px = tk.x; m.userData.pz = tk.z; }
     const u = m.userData;
     const mvx = tk.x - u.px, mvz = tk.z - u.pz; u.px = tk.x; u.pz = tk.z;
     const fwd = Math.abs(mvx) + Math.abs(mvz) > 6 ? 0 : mvx * Math.cos(tk.h) + mvz * Math.sin(tk.h);

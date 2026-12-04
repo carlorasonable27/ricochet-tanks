@@ -70,6 +70,28 @@ const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI;
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 /* --------------------------------- maze ----------------------------------- */
+
+/* ---- designed arenas (exact fixture plans, 12 x 8 cells; wall edges [x1,z1,x2,z2] on cell-corner coordinates) ---- */
+const FIX = {
+  dust: { walls: [[2,0,2,3],[4,1,8,1],[10,1,10,4],[1,4,5,4],[6,2,6,5],[7,3,9,3],[2,6,5,6],[7,6,11,6],[4,6,4,8],[9,6,9,8]] },
+  blackout: { walls: [[2,1,2,6],[4,0,4,2],[4,3,4,7],[6,1,6,5],[8,2,8,7],[10,0,10,3],[10,4,10,8],[2,3,4,3],[6,5,8,5],[10,4,11,4]] },
+  toy: { walls: [[2,1,2,4],[2,4,5,4],[6,0,6,2],[7,2,10,2],[9,2,9,5],[6,5,9,5],[4,6,4,8],[5,6,8,6],[10,6,10,8],[5,4,6,4],[6,4,6,5],[9,5,10,5]], soft: [['h',5,4],['v',6,4],['h',9,5]] },
+  arcade: { walls: [[2,2,5,2],[7,2,10,2],[2,6,5,6],[7,6,10,6],[3,3,3,5],[9,3,9,5],[5,3,7,3],[5,5,7,5],[1,3,1,5],[11,3,11,5]] },
+  ice: { walls: [[2,1,5,1],[2,2,2,5],[4,3,8,3],[5,3,5,5],[7,1,10,1],[10,2,10,5],[1,6,4,6],[6,6,11,6],[7,5,7,6]],
+         ice: [[4,1],[5,1],[6,1],[7,1],[8,1],[9,1],[8,4],[8,5],[9,5]], start: [1,1], cps: [[5,1],[8,4],[10,7]] },
+  phase: { walls: [[2,0,2,3],[2,5,2,8],[4,2,8,2],[4,6,8,6],[6,2,6,3],[6,4,6,5],[8,4,10,4],[10,0,10,2],[10,6,10,8]], gates: [['v',6,3,1],['v',6,5,0]], open: 0 },
+  foundry: { walls: [[2,2,5,2],[7,2,10,2],[2,4,5,4],[7,4,10,4],[2,5,2,7],[10,5,10,7],[4,6,8,6],[6,0,6,1],[6,7,6,8]], plates: [[1,3],[5,3],[10,5]], vents: [[8,5],[3,5]] },
+  relic: { walls: [[2,1,2,5],[2,5,4,5],[4,2,7,2],[5,2,5,4],[7,3,10,3],[9,3,9,6],[6,5,8,5],[4,7,8,7],[10,6,12,6]], relic: [6,3], extract: [10,2] },
+};
+const SPAWNS = [[0,0],[11,7],[11,0],[0,7],[0,3],[11,3],[5,0],[6,7]];
+function gridFrom(fx) {
+  const hw = Array.from({ length: ROWS + 1 }, (_, j) => Array(COLS).fill(j === 0 || j === ROWS));
+  const vw = Array.from({ length: ROWS }, () => Array.from({ length: COLS + 1 }, (_, i) => i === 0 || i === COLS));
+  for (const [x1, z1, x2, z2] of fx.walls) {
+    if (z1 === z2) for (let i = x1; i < x2; i++) hw[z1][i] = true; else for (let j = z1; j < z2; j++) vw[j][x1] = true;
+  }
+  return { hw, vw };
+}
 function genGrid() {
   const hw = Array.from({ length: ROWS + 1 }, () => Array(COLS).fill(true));   // hw[j][i]: wall on top edge of cell (i,j)
   const vw = Array.from({ length: ROWS }, () => Array(COLS + 1).fill(true));   // vw[j][i]: wall on left edge of cell (i,j)
@@ -250,10 +272,10 @@ function roundMsg(r) {
 
 /* ----------------------------- mode set-up (per round) ----------------------------- */
 function setupMode(r, g) {                    // runs on the bare grid, before wall blocks are built
-  const x = r.x = {};
+  const x = r.x = {}, fx = FIX[r.mode];
   const allCells = []; for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) allCells.push([i, j]);
   if (r.mode === 'dust') {
-    x.edge = Math.floor(Math.random() * 4); x.step = 0; x.t = 14; x.max = (x.edge < 2 ? COLS : ROWS) - 2; x.warned = false;
+    x.edge = fx ? 0 : Math.floor(Math.random() * 4); x.step = 0; x.t = 14; x.max = (x.edge < 2 ? COLS : ROWS) - 2; x.warned = false;
   } else if (r.mode === 'blackout') {
     x.pw = [1, 1, 1, 1, 1, 1]; x.t = 7; x.next = -1;
     for (const i of shuffle([0, 1, 2, 3, 4, 5]).slice(0, 3)) x.pw[i] = 0;
@@ -261,7 +283,11 @@ function setupMode(r, g) {                    // runs on the bare grid, before w
     const edges = [];
     for (let j = 1; j < ROWS; j++) for (let i = 0; i < COLS; i++) if (!g.hw[j][i]) edges.push({ e: 'h', i, j });
     for (let j = 0; j < ROWS; j++) for (let i = 1; i < COLS; i++) if (!g.vw[j][i]) edges.push({ e: 'v', i, j });
-    x.gates = shuffle(edges).slice(0, 10).map((e, k) => ({ ...e, g: k % 2 })); x.open = 0; x.t = 10;
+    if (fx) { x.gates = fx.gates.map(([e, i, j, gg]) => ({ e, i, j, g: gg })); x.open = fx.open; x.t = 10; }
+    else { x.gates = shuffle(edges).slice(0, 10).map((e, k) => ({ ...e, g: k % 2 })); x.open = 0; x.t = 10; }
+  } else if (r.mode === 'ice' && fx) {
+    const ice = Array(COLS * ROWS).fill(0); for (const c of fx.ice) ice[c[1] * COLS + c[0]] = 1;
+    x.ice = ice; x.cps = fx.cps; x.start = fx.start; x.order = bfs(g, fx.start).order;
   } else if (r.mode === 'ice') {
     const start = pick(allCells), B = bfs(g, start), far = B.order[B.order.length - 1], md = B.dist.get(B.key(far));
     const band = (lo, hi) => { const c = B.order.filter((c) => { const d = B.dist.get(B.key(c)) / md; return d >= lo && d <= hi; }); return c.length ? pick(c) : far; };
@@ -276,11 +302,15 @@ function setupMode(r, g) {                    // runs on the bare grid, before w
     }
     for (const c of cps) ice[c[1] * COLS + c[0]] = 0; ice[start[1] * COLS + start[0]] = 0;
     x.ice = ice; x.cps = cps; x.start = start; x.order = B.order;
+  } else if (r.mode === 'foundry' && fx) {
+    x.plates = fx.plates; x.vents = fx.vents; x.act = 0; x.owner = 0; x.v = 0; x.cont = 0;
   } else if (r.mode === 'foundry') {
     const plates = []; for (const c of shuffle(allCells.slice())) { if (plates.length >= 5) break; if (plates.every((p) => Math.abs(p[0] - c[0]) + Math.abs(p[1] - c[1]) >= 5)) plates.push(c); }
     for (const p of plates) while (neighbors(g, p[0], p[1]).length < 2) openWallAround(g, p[0], p[1]);
     const rest = allCells.filter((c) => !plates.some((p) => p[0] === c[0] && p[1] === c[1]));
     x.plates = plates; x.vents = shuffle(rest).slice(0, 6); x.act = 0; x.owner = 0; x.v = 0; x.cont = 0;
+  } else if (r.mode === 'relic' && fx) {
+    x.extract = cc(fx.extract); x.relic = { x: cc(fx.relic)[0], z: cc(fx.relic)[1], carrier: 0, pingT: 4, ping: 0 };
   } else if (r.mode === 'relic') {
     const ex = pick(allCells), B = bfs(g, ex), cand = B.order.filter((c) => B.dist.get(B.key(c)) >= 9);
     const rl = cand.length ? pick(cand) : B.order[B.order.length - 1];
@@ -332,7 +362,7 @@ function spawnAll(r) {
     return;
   }
   const cells = []; for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) cells.push([i, j]);
-  shuffle(cells);
+  shuffle(cells); if (FIX[r.mode]) cells.unshift(...shuffle(SPAWNS.map((c) => c.slice())));
   const chosen = [];
   for (const p of list) {
     let idx = cells.findIndex((c) => chosen.every((o) => Math.abs(o[0] - c[0]) + Math.abs(o[1] - c[1]) >= 4));
@@ -344,9 +374,10 @@ function spawnAll(r) {
 function startRound(r) {
   const kind = MODES[r.mode].kind;
   if (!r.mods) r.mod = { id: 'none' }; else if (!(kind === 'cont' && r.roundNo > 0)) r.mod = pick(MODS);
-  const g = genGrid();
+  const fxd = FIX[r.mode], g = fxd ? gridFrom(fxd) : genGrid();
   setupMode(r, g);
-  g.rects = buildRects(g, r.mode === 'toy', 0.45);
+  g.rects = buildRects(g, r.mode === 'toy', fxd ? 0 : 0.45);
+  if (fxd && fxd.soft) for (const [e, i, j] of fxd.soft) for (const k of g.rects) if (k.e === e && k.i === i && k.j === j) { k.soft = true; k.hp = 2; }
   r.maze = g; finishWalls(r, g);
   r.bullets = []; r.spawn = []; r.crates = []; r.mines = []; r.decoys = []; r.crateT = 2;
   r.roundNo++; r.roundT = 0; r.msg = '';
