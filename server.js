@@ -43,7 +43,7 @@ const server = http.createServer((req, res) => {
 /* -------------------------------- constants ------------------------------- */
 const C = 9, COLS = 12, ROWS = 8, WT = 0.45;          // cell size, maze size, half wall thickness
 const W = COLS * C, H = ROWS * C;
-const TANK_R = 1.5, V = 10, TURN = 2.5;
+const TANK_R = 1.5, V = 10, TURN = 1.8;
 const BUL_V = 22, BUL_R = 0.3, BUL_LIFE = 7, MAXSHELLS = 3, MAXHP = 3;
 const MAX_PLAYERS = 8, MAX_LOCAL = 4;
 const POWERS = ['homing', 'mega', 'shield', 'mine', 'radar', 'decoy', 'repair'];

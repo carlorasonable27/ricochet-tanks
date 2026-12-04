@@ -4,6 +4,7 @@ import * as THREE from 'three';
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, k) => a + (b - a) * k;
+const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 const angLerp = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
 const WALL_H = 4.2;
 const POWER_INFO = { homing: ['HOMING MISSILE', '#ff6a4d', 'Flies straight 3s, then hunts'], mega: ['MEGA SHELL', '#ffb020', 'FIRE, then FIRE again to burst'], mine: ['LAND MINE', '#ff9a3d', 'FIRE drops it behind you'], decoy: ['DECOY TANK', '#c58bff', 'FIRE places a fake tank'] };
@@ -29,7 +30,7 @@ const S = window.__S = {
   players: [], phase: 'menu', goal: 5, msg: '', lobbyMode: 'classic', mods: true, target: 5, skinSent: {}, stats: null, winner: 0,
   round: null, rtt: 0, inlog: {}, pv: {}, overview: {}, snaps: [], pings: {}, trails: {}, views: {}, goUntil: 0, lastPhase: '',
 };
-const CFG = Object.assign({ music: 60, sfx: 90, shake: true, quality: 'auto' }, (() => { try { return JSON.parse(localStorage.getItem('rt-cfg') || '{}'); } catch (e) { return {}; } })());
+const CFG = Object.assign({ music: 60, sfx: 90, shake: true, cam: 'calm', quality: 'auto' }, (() => { try { return JSON.parse(localStorage.getItem('rt-cfg') || '{}'); } catch (e) { return {}; } })());
 const saveCfg = () => { try { localStorage.setItem('rt-cfg', JSON.stringify(CFG)); } catch (e) {} };
 const pById = (id) => S.players.find((p) => p.id === id);
 const localPlayers = () => S.players.filter((p) => p.owner === S.id && !p.bot);
@@ -89,6 +90,7 @@ $('bSet').onclick = openSettings; $('bSetMenu').onclick = openSettings; $('sClos
 $('sMusic').oninput = (e) => { CFG.music = +e.target.value; saveCfg(); audioInit(); Music.setVol(); };
 $('sSfx').oninput = (e) => { CFG.sfx = +e.target.value; saveCfg(); audioInit(); if (sfxGain) sfxGain.gain.setTargetAtTime(CFG.sfx / 100, AC.currentTime, 0.03); };
 $('sSfx').onchange = () => SFX.fire(0.6, 0);
+$('sCam').value = CFG.cam; $('sCam').onchange = (e) => { CFG.cam = e.target.value; saveCfg(); };
 $('sShake').onchange = (e) => { CFG.shake = e.target.checked; saveCfg(); };
 $('sQual').onchange = (e) => { CFG.quality = e.target.value; qLow = false; saveCfg(); applyQuality(); };
 $('bHelp').onclick = () => showHowTo(() => {}, 'Got it'); $('bHelpMenu').onclick = () => showHowTo(() => {}, 'Got it');
@@ -1403,7 +1405,7 @@ function predictOwn(pid, e, t0, t1) {
   for (let t = t0; t < t1; t += dt * 1000) {
     while (idx + 1 < lg.length && lg[idx + 1][0] <= t) idx++;
     const en = idx >= 0 ? lg[idx] : null, thr = en ? en[1] : 0, turn = en ? en[2] : 0;
-    h += turn * 2.5 * dt;
+    h += turn * 1.8 * dt;
     const spd = (thr >= 0 ? thr * 10 : thr * 10 * 0.6) * sv * carry;
     if (ice) {
       const ci = Math.min(11, Math.max(0, Math.floor(o.x / 9))), cj = Math.min(7, Math.max(0, Math.floor(o.z / 9))), onIce = ice[cj * 12 + ci], mul = onIce ? 1.35 : 0.95, grip = onIce ? 1.5 : 14, k = 1 - Math.exp(-grip * dt);
@@ -1523,8 +1525,9 @@ function camDistance(x, z, h, maxD) {
 }
 function placeCamera(p, tk, dt, high) {
   const v = S.views[p.id] || (S.views[p.id] = { x: tk.x, z: tk.z, h: tk.h, d: 9 });
-  const kp = 1 - Math.exp(-dt * 16), kh = 1 - Math.exp(-dt * 11);
-  v.x = lerp(v.x, tk.x, kp); v.z = lerp(v.z, tk.z, kp); v.h = angLerp(v.h, tk.h, kh);
+  const kp = 1 - Math.exp(-dt * 16), kh = 1 - Math.exp(-dt * 3.2);
+  v.x = lerp(v.x, tk.x, kp); v.z = lerp(v.z, tk.z, kp);
+  if (CFG.cam === 'fixed') v.h = -Math.PI / 2; else { const dh = angDiff(tk.h, v.h) * kh, mx = 0.9 * dt; v.h += clamp(dh, -mx, mx); }   // calm camera: slow, rate-capped turning
   if (high) {
     const fx0 = Math.cos(v.h), fz0 = Math.sin(v.h);
     camera.fov = 60; camera.position.set(v.x - fx0 * 8, 23, v.z - fz0 * 8); camera.lookAt(v.x + fx0 * 14, 0, v.z + fz0 * 14);
@@ -1537,7 +1540,7 @@ function placeCamera(p, tk, dt, high) {
   camera.lookAt(v.x + fx_ * 9, 1.2, v.z + fz_ * 9);
   shakeCam();
 }
-function shakeCam() { const k = S.shake || 0; if (k > 0.01) camera.position.set(camera.position.x + (Math.random() - 0.5) * k, camera.position.y + (Math.random() - 0.5) * k * 0.7, camera.position.z + (Math.random() - 0.5) * k); }
+function shakeCam() { const k = S.shake || 0; if (k > 0.01) camera.position.set(camera.position.x + (Math.random() - 0.5) * k * 0.5, camera.position.y + (Math.random() - 0.5) * k * 0.35, camera.position.z + (Math.random() - 0.5) * k * 0.5); }
 const addShake = (a, vol = 1) => { if (CFG.shake === false) return; S.shake = Math.min(1.5, (S.shake || 0) + a * vol); };
 function placeOverview(aspect) {
   const { W, H } = S.round, fov = 50, t = Math.tan(fov * Math.PI / 360);
