@@ -249,11 +249,11 @@ function addPlayer(r, { name, owner, ctl, bot = false, padCreated = false }) {
   return p;
 }
 const localCount = (r, ownerId) => [...r.players.values()].filter((p) => p.owner === ownerId && !p.bot).length;
-const targetOf = (r) => (r.mode === 'arcade' ? r.goal * 2 : r.goal);
+const targetOf = (r) => (r.mode === 'arcade' && !r.rand ? r.goal * 2 : r.goal);
 
 function metaMsg(r) {
   const m = {
-    t: 'meta', code: r.code, host: r.host.id, phase: r.phase, goal: r.goal, msg: r.msg, mode: r.mode, mods: r.mods, target: targetOf(r),
+    t: 'meta', code: r.code, host: r.host.id, phase: r.phase, goal: r.goal, msg: r.msg, mode: r.rand && r.phase === 'lobby' ? 'random' : r.mode, rand: !!r.rand, mods: r.mods, target: targetOf(r),
     players: [...r.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color, skin: p.skin, score: p.score, owner: p.owner, ctl: p.ctl, bot: p.bot, padOn: !!p.pad })),
   };
   if (r.phase === 'over') { m.winner = r.winner; m.stats = [...r.players.values()].map((p) => ({ id: p.id, ...p.st })); }
@@ -372,8 +372,9 @@ function spawnAll(r) {
   }
 }
 function startRound(r) {
+  if (r.rand) { const pool = Object.keys(MODES).filter((k) => k !== r.mode); r.mode = pick(pool); }   // random mode: a different game every round
   const kind = MODES[r.mode].kind;
-  if (!r.mods) r.mod = { id: 'none' }; else if (!(kind === 'cont' && r.roundNo > 0)) r.mod = pick(MODS);
+  if (!r.mods) r.mod = { id: 'none' }; else if (r.rand || !(kind === 'cont' && r.roundNo > 0)) r.mod = pick(MODS);
   const fxd = FIX[r.mode], g = fxd ? gridFrom(fxd) : genGrid();
   setupMode(r, g);
   g.rects = buildRects(g, r.mode === 'toy', fxd ? 0 : 0.45);
@@ -399,6 +400,7 @@ function endRound(r, alive) {
   sendMeta(r);
 }
 function addScore(r, p, n) {                     // continuous modes: points as they happen
+  if (r.rand) { p.st.pts += n; if (r.phase === 'play') endRound(r, [p]); return; }   // random mode: a score wins the round
   p.score += n; p.st.pts += n;
   if (p.score >= targetOf(r) && r.phase === 'play') { r.phase = 'over'; r.winner = p.id; r.msg = `${p.name} wins the match!`; sendMeta(r); }
   else sendMeta(r);
@@ -929,7 +931,7 @@ function handle(ws, m) {
       break;
     }
     case 'lobby': { if (r && r.host === ws && r.phase === 'over') { r.phase = 'lobby'; r.msg = ''; sendMeta(r); } break; }
-    case 'mode': { if (r && r.host === ws && r.phase === 'lobby' && MODES[m.id]) { r.mode = m.id; sendMeta(r); } break; }
+    case 'mode': { if (r && r.host === ws && r.phase === 'lobby' && (MODES[m.id] || m.id === 'random')) { if (m.id === 'random') { r.rand = true; r.mode = 'classic'; } else { r.rand = false; r.mode = m.id; } sendMeta(r); } break; }
     case 'mods': { if (r && r.host === ws && r.phase === 'lobby') { r.mods = !!m.on; sendMeta(r); } break; }
     case 'goal': { if (r && r.host === ws && r.phase === 'lobby') { r.goal = clamp(Math.floor(+m.n || 5), 1, 15); sendMeta(r); } break; }
     case 'pad': {

@@ -10,6 +10,7 @@ const WALL_H = 4.2;
 const POWER_INFO = { homing: ['HOMING MISSILE', '#ff6a4d', 'Flies straight 3s, then hunts'], mega: ['MEGA SHELL', '#ffb020', 'FIRE, then FIRE again to burst'], mine: ['LAND MINE', '#ff9a3d', 'FIRE drops it behind you'], decoy: ['DECOY TANK', '#c58bff', 'FIRE places a fake tank'] };
 
 const MODE_INFO = {
+  random:   { name: 'Random', icon: '🎲', unit: 'ROUND WINS', tag: 'A surprise mode every round', how: 'Every round is a different mode on its own designed map: duels, storms, blackouts, races, capture plates and more. Score once in a point mode to win the round. First to the round goal wins.' },
   classic:  { name: 'Open Duel', icon: '⚔', unit: 'ROUND WINS', tag: 'Last tank alive wins', how: 'Last tank alive wins the round. Shells bounce, crates drop power-ups. A new random maze every round.' },
   dust:     { name: 'Dust Front', icon: '🌪', unit: 'ROUND WINS', tag: 'Outrun the sandstorm', how: 'Be the last tank alive while a sandstorm closes in from one edge. A siren and a yellow line on the minimap show which corridors the storm swallows next. Caught behind the front? You get a short grace period to get out. Move early to line up bank shots at the exits everyone else must use.' },
   blackout: { name: 'City Blackout', icon: '🌧', unit: 'ROUND WINS', tag: 'Lights out. Listen and look.', how: 'Survive an elimination round while city blocks lose and regain power. In dark blocks, enemies vanish from the minimap and lose their through-wall outline and hit ring. Headlights, muzzle flashes and ricochet sparks give positions away. The dotted line still shows wall bounces, so take a blind bank shot where you last saw someone.' },
@@ -20,7 +21,7 @@ const MODE_INFO = {
   foundry:  { name: 'Foundry Control', icon: '⚙', unit: 'CAPTURES', tag: 'Hold the plate alone', how: 'Fill the capture meter by holding the glowing control plate alone. Progress pauses while it is contested. A full meter earns a point and moves the plate to another sector. Steam vents burst now and then and hide anyone standing in them from the minimap and outlines. Every plate has at least two approaches, so clear it with a bank shot from outside.' },
   relic:    { name: 'Relic Run', icon: '🗿', unit: 'DELIVERIES', tag: 'Carry the relic home', how: 'Grab the neutral golden relic and carry it to the glowing extraction tile. Every delivery is a point. The carrier keeps their cannon but moves slightly slower, and the relic pings their location every few seconds. Any hit drops the relic where the carrier stood, so a well-placed ricochet turns a chase into a scramble.' },
 };
-const MODE_ORDER = ['classic', 'dust', 'blackout', 'toy', 'arcade', 'ice', 'phase', 'foundry', 'relic'];
+const MODE_ORDER = ['random', 'classic', 'dust', 'blackout', 'toy', 'arcade', 'ice', 'phase', 'foundry', 'relic'];
 const SKIN_LIST = [['std', 'Plain', 1], ['camo', 'Camo', 1], ['stripe', 'Stripes', 2], ['dots', 'Polka dots', 3], ['checker', 'Checker', 4], ['flame', 'Flames', 5], ['stars', 'Stars', 6], ['gold', 'Gold', 8]];
 const PROF = Object.assign({ xp: 0, skin: 'camo', matches: 0, wins: 0 }, (() => { try { return JSON.parse(localStorage.getItem('rt-prof') || '{}'); } catch (e) { return {}; } })());
 const saveProf = () => { try { localStorage.setItem('rt-prof', JSON.stringify(PROF)); } catch (e) {} };
@@ -240,7 +241,7 @@ function updateLobby() {
   updateQR();
 }
 function onMeta(m) {
-  S.players = m.players; S.hostId = m.host; S.isHost = m.host === S.id; S.goal = m.goal; S.msg = m.msg; S.lobbyMode = m.mode || 'classic'; S.mods = m.mods !== false; S.target = m.target || m.goal; S.winner = m.winner || 0;
+  S.players = m.players; S.hostId = m.host; S.isHost = m.host === S.id; S.goal = m.goal; S.msg = m.msg; S.lobbyMode = m.mode || 'classic'; S.rand = !!m.rand; S.mods = m.mods !== false; S.target = m.target || m.goal; S.winner = m.winner || 0;
   { const mine1 = localPlayers()[0]; if (mine1 && !S.skinSent[mine1.id]) { S.skinSent[mine1.id] = 1; if (mine1.skin !== PROF.skin) send({ t: 'style', pid: mine1.id, skin: PROF.skin }); } }
   const was = S.phase; S.phase = m.phase;
   if (m.phase === 'count' && was !== 'count') { S.goUntil = 0; }
@@ -1890,7 +1891,7 @@ function drawHud(views, sim, now, W, H) {
   S.feed.forEach((f, i) => { const y = 150 + i * 20, a = clamp(1 - (now - f.t - 4500) / 1500, 0, 1); hx.globalAlpha = a; const bt = f.a ? f.a + (f.bank ? '  ⟲  ' : '  ➜  ') + f.b : f.b + ' wrecked itself'; txt(bt, W - 14, y, 13, f.bank ? '#ffd23e' : '#ffffff', 'right', 700); hx.globalAlpha = 1; });
   if (S.bankPop && now - S.bankPop.t < 1500) { const b = S.bankPop, k = (now - b.t) / 1500, sc = 1 + 0.5 * Math.exp(-k * 9); hx.save(); hx.translate(W / 2, H * 0.3); hx.scale(sc, sc); hx.globalAlpha = clamp(2 - k * 2, 0, 1); txt(b.n + '×', 0, 0, 74, b.n === 2 ? '#ffd23e' : '#ffffff', 'center', 800); txt(b.n === 2 ? 'BANK SHOT!' : 'DIRECT HIT', 0, 34, 24, b.color, 'center', 800); hx.restore(); }
   let big = '', small = '';
-  if (sim.ph === 'count') { big = String(Math.max(1, Math.ceil(sim.pt))); const mi2 = MODE_INFO[S.mode] || MODE_INFO.classic; small = mi2.tag; }
+  if (sim.ph === 'count') { big = String(Math.max(1, Math.ceil(sim.pt))); const mi2 = MODE_INFO[S.mode] || MODE_INFO.classic; small = S.rand ? mi2.name.toUpperCase() + ' · ' + mi2.tag : mi2.tag; }
   else if (sim.ph === 'play' && now < S.goUntil) big = 'GO!';
   else if (sim.ph === 'between' || sim.ph === 'over') { big = S.msg; small = sim.ph === 'between' ? 'Next maze coming up…' : S.isHost ? '' : 'Waiting for the host…'; }
   if (big) {
