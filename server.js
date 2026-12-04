@@ -538,6 +538,7 @@ function leave(ws) {
 function handle(ws, m) {
   const r = ws.room;
   switch (m.t) {
+    case 'ping': send(ws, { t: 'pong', c: m.c }); return;
     case 'create': {
       if (r) return;
       const room = newRoom(ws);

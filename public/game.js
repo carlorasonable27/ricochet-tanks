@@ -11,7 +11,7 @@ const POWER_INFO = { homing: ['HOMING MISSILE', '#ff6a4d', 'FIRE to launch it'],
 const S = window.__S = {
   ws: null, id: 0, code: '', hostId: 0, isHost: false, myPid: 0,
   players: [], phase: 'menu', goal: 5, msg: '',
-  round: null, overview: {}, snaps: [], pings: {}, trails: {}, views: {}, goUntil: 0, lastPhase: '',
+  round: null, rtt: 0, inlog: {}, pv: {}, overview: {}, snaps: [], pings: {}, trails: {}, views: {}, goUntil: 0, lastPhase: '',
 };
 const CFG = Object.assign({ music: 60, sfx: 90, shake: true, quality: 'auto' }, (() => { try { return JSON.parse(localStorage.getItem('rt-cfg') || '{}'); } catch (e) { return {}; } })());
 const saveCfg = () => { try { localStorage.setItem('rt-cfg', JSON.stringify(CFG)); } catch (e) {} };
@@ -27,6 +27,7 @@ function connect(first) {
   ws.onclose = () => { if (S.phase !== 'menu') { toast('Disconnected from the game.'); setTimeout(() => location.reload(), 1800); } };
 }
 const send = (o) => { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(o)); };
+setInterval(() => { if (S.code) send({ t: 'ping', c: performance.now() }); }, 1200);
 
 function onMsg(m) {
   switch (m.t) {
@@ -37,6 +38,7 @@ function onMsg(m) {
     case 'meta': onMeta(m); break;
     case 'round': buildWorld(m); break;
     case 's': onSnap(m); break;
+    case 'pong': { const r = performance.now() - m.c; S.rtt = S.rtt ? S.rtt * 0.7 + r * 0.3 : r; break; }
   }
 }
 function toast(msg) {
@@ -233,6 +235,11 @@ function setupTouch() {
 }
 setupTouch();
 function updateTouchUI() { $('touch').style.display = isTouch() && S.phase !== 'lobby' && S.phase !== 'menu' ? 'block' : 'none'; }
+function logInput(pid, thr, turn, now) {
+  const lg = S.inlog[pid] || (S.inlog[pid] = []), l = lg[lg.length - 1];
+  if (!l || l[1] !== thr || l[2] !== turn) lg.push([now, thr, turn]);
+  while (lg.length > 2 && lg[1][0] < now - 4000) lg.shift();
+}
 setInterval(() => {
   if (S.phase === 'lobby' || S.phase === 'menu') return;
   const now = performance.now();
@@ -240,6 +247,7 @@ setInterval(() => {
     if (p.ctl !== 'kb1' && p.ctl !== 'kb2' && p.ctl !== 'kb') continue;
     const i = readKeys(p.ctl), s = `${i.thr}|${i.turn}|${i.fire}`, l = lastIn[p.id];
     if (!l || l.s !== s || now - l.t > 400) { lastIn[p.id] = { s, t: now }; send({ t: 'in', pid: p.id, ...i }); }
+    logInput(p.id, i.thr, i.turn, now);
   }
 }, 33);
 
@@ -366,10 +374,13 @@ sun.position.set(100, 150, 90); sun.castShadow = true; sun.shadow.mapSize.set(20
 Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 80, bottom: -80, near: 10, far: 400 }); sun.shadow.bias = -0.0006;
 scene.add(sun); scene.add(sun.target);
 const world = new THREE.Group(); scene.add(world);
-let qLow = false;
+let qLow = !!(window.__forceTouch || (window.matchMedia && matchMedia('(pointer:coarse)').matches));   // phones start in the light mode
+const qIsLow = () => CFG.quality === 'low' || (CFG.quality === 'auto' && qLow);
+let fw = 0, fh = 0, fpr = 0;
+function fitRenderer(W, H) { const pr = renderer.getPixelRatio(); if (W !== fw || H !== fh || pr !== fpr) { renderer.setSize(W, H, false); fw = W; fh = H; fpr = pr; } }
 function applyQuality() {
   const q = CFG.quality, low = q === 'low' || (q === 'auto' && qLow);
-  renderer.setPixelRatio(low ? 1 : Math.min(devicePixelRatio || 1, q === 'high' ? 2 : 1.5));
+  renderer.setPixelRatio(low ? 1 : Math.min(devicePixelRatio || 1, q === 'high' ? 2 : 1.5)); fpr = -1;
   if (renderer.shadowMap.enabled === low) { renderer.shadowMap.enabled = !low; scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => (m.needsUpdate = true)); }); }
 }
 applyQuality();
@@ -518,6 +529,7 @@ const haloMat = new THREE.SpriteMaterial({ map: glowTex, color: '#ffb347', trans
 const debrisGeo = new THREE.BoxGeometry(0.55, 0.35, 0.45);
 
 function addFx(o) {
+  if (fx.length > (qIsLow() ? 70 : 170)) return;
   const mat = new THREE.SpriteMaterial({ map: glowTex, color: o.color, transparent: true, depthWrite: false, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending, opacity: o.op ?? 1 });
   const s = new THREE.Sprite(mat); s.position.set(o.x, o.y, o.z); s.scale.set(o.size, o.size, 1); scene.add(s);
   fx.push({ s, vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0, life: o.life, max: o.life, size: o.size, grow: o.grow || 0, op: o.op ?? 1, drag: o.drag || 0 });
@@ -825,9 +837,33 @@ function onSnap(m) {
     else if (k === 'p') { SFX.pickup(p && p.owner === S.id ? 1 : v, p && p.owner === S.id ? 0 : pan); sparks(x, 1.6, z, 10, '#ffffff'); }
   }
 }
+/* ---- client-side prediction: your own tank reacts instantly instead of waiting for the server ---- */
+function pushOutC(o, r, rects) {
+  for (let pass = 0; pass < 2; pass++) for (const k of rects) {
+    const cx = clamp(o.x, k.x0, k.x1), cz = clamp(o.z, k.z0, k.z1), dx = o.x - cx, dz = o.z - cz, d2 = dx * dx + dz * dz;
+    if (d2 >= r * r) continue;
+    if (d2 > 1e-6) { const d = Math.sqrt(d2); o.x += dx / d * (r - d); o.z += dz / d * (r - d); }
+    else { const pl = o.x - k.x0, pr = k.x1 - o.x, pt = o.z - k.z0, pb = k.z1 - o.z, m = Math.min(pl, pr, pt, pb); if (m === pl) o.x = k.x0 - r; else if (m === pr) o.x = k.x1 + r; else if (m === pt) o.z = k.z0 - r; else o.z = k.z1 + r; }
+  }
+}
+function predictOwn(pid, e, t0, t1) {
+  const lg = S.inlog[pid] || [], o = { x: e[1], z: e[2] }; let h = e[3], idx = -1;
+  const rects = S.round.rects, dt = 1 / 60;
+  t0 = Math.max(t0, t1 - 700);
+  for (let i = 0; i < lg.length && lg[i][0] <= t0; i++) idx = i;
+  for (let t = t0; t < t1; t += dt * 1000) {
+    while (idx + 1 < lg.length && lg[idx + 1][0] <= t) idx++;
+    const en = idx >= 0 ? lg[idx] : null, thr = en ? en[1] : 0, turn = en ? en[2] : 0;
+    h += turn * 2.5 * dt;
+    const spd = thr >= 0 ? thr * 10 : thr * 10 * 0.6;
+    o.x += Math.cos(h) * spd * dt; o.z += Math.sin(h) * spd * dt;
+    pushOutC(o, 1.5, rects);
+  }
+  return { x: o.x, z: o.z, h };
+}
 function sample(now) {
   const sn = S.snaps; if (!sn.length) return null;
-  const T = now - (window.REMOTE_CODE ? 150 : 70);
+  const T = now - 90;
   let a = sn[0], b = sn[0];
   for (let i = sn.length - 1; i >= 0; i--) if (sn[i].rt <= T) { a = sn[i]; b = sn[i + 1] || sn[i]; break; }
   const k = a === b ? 0 : clamp((T - a.rt) / (b.rt - a.rt), 0, 1);
@@ -838,6 +874,18 @@ function sample(now) {
     tanks.set(pid, { x: jump ? eb[1] : lerp(ea[1], eb[1], k), z: jump ? eb[2] : lerp(ea[2], eb[2], k), h: jump ? eb[3] : angLerp(ea[3], eb[3], k), alive: !!eb[4], power: eb[5], ammo: eb[6], pt: eb[7], shield: !!eb[8] });
   }
   const last = sn[sn.length - 1], dt = clamp((now - last.rt) / 1000, 0, 0.15);
+  if (last.ph === 'play' && S.round && !window.__noPredict) {
+    const pdt = clamp((now - (S.pvT || now)) / 1000, 0, 0.1); S.pvT = now;
+    for (const p of localPlayers()) {
+      if (p.ctl !== 'kb' && p.ctl !== 'kb1' && p.ctl !== 'kb2') continue;
+      const e = last.tm.get(p.id), cur = tanks.get(p.id); if (!e || !e[4] || !cur) continue;
+      const pr = predictOwn(p.id, e, last.rt - (S.rtt || 80) - 16, now), pv = S.pv[p.id];
+      if (!pv || Math.hypot(pv.x - pr.x, pv.z - pr.z) > 4) S.pv[p.id] = { x: pr.x, z: pr.z, h: pr.h };
+      else { const k = 1 - Math.exp(-pdt * 28); pv.x = lerp(pv.x, pr.x, k); pv.z = lerp(pv.z, pr.z, k); pv.h = angLerp(pv.h, pr.h, k); }
+      const v = S.pv[p.id]; cur.x = v.x; cur.z = v.z; cur.h = v.h; cur.pred = true;
+    }
+  }
+  S.dbg = tanks;
   return { tanks, bullets: last.bl.map((e) => ({ id: e[0], x: e[1] + e[3] * dt, z: e[2] + e[4] * dt, vx: e[3], vz: e[4], own: e[5], kind: e[6], tgt: e[7] })), crates: last.cr, ph: last.ph, pt: last.pt };
 }
 
@@ -987,7 +1035,7 @@ function renderMenu(now, dt) {
   camera.position.set(54 + Math.cos(ang) * r, hgt, 36 + Math.sin(ang) * r); camera.lookAt(54, lerp(0, 1.6, e), 36);
   const sh = S.shake || 0; if (sh > 0.01) camera.position.y += (Math.random() - 0.5) * sh * 0.5;
   camera.setViewOffset(W, H, W > 900 ? -W * 0.27 : 0, 0, W, H); camera.updateProjectionMatrix();
-  renderer.setSize(W, H, false); renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); renderer.render(scene, camera);
+  fitRenderer(W, H); renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); renderer.render(scene, camera);
   camera.clearViewOffset();
   hx.clearRect(0, 0, hud.width, hud.height);
   engineUpdate(0);
@@ -1083,8 +1131,9 @@ function drawHeart(rect, p, d, now) {
   txt('MISSILE LOCKED ON YOU', cx, cy + 52, 15, '#fff', 'center', 800); txt(Math.round(d) + ' m', cx, cy + 70, 13, '#ffd0d0', 'center', 600);
 }
 function drawHud(views, sim, now, W, H) {
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  hud.width = W * dpr; hud.height = H * dpr;
+  const dpr = qIsLow() ? 1 : Math.min(devicePixelRatio || 1, 1.5);
+  const hw = Math.round(W * dpr), hh = Math.round(H * dpr);
+  if (hud.width !== hw || hud.height !== hh) { hud.width = hw; hud.height = hh; }
   hx.setTransform(hud.width / W, 0, 0, hud.height / H, 0, 0);
   hx.clearRect(0, 0, W, H);
   for (const v of views) {
@@ -1132,11 +1181,11 @@ function frame(now) {
   const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
   updateFx(dt); S.shake = (S.shake || 0) * Math.exp(-dt * 6);
   if ($('ui').classList.contains('off') === false || !S.round) { renderMenu(now, dt); return; }
-  fpsAcc += dt; if (++fpsN >= 120) { if (fpsAcc / fpsN > 0.036 && CFG.quality === 'auto' && !qLow) { qLow = true; applyQuality(); } fpsAcc = fpsN = 0; }
+  fpsAcc += dt; if (++fpsN >= 60) { if (fpsAcc / fpsN > 0.032 && CFG.quality === 'auto' && !qLow) { qLow = true; applyQuality(); } fpsAcc = fpsN = 0; }
   menuG.visible = false; world.visible = true; if (menuTank) menuTank.visible = false; for (const m of tankMeshes.values()) m.visible = true;
   const sim = sample(now); if (!sim) return;
   const W = innerWidth, H = innerHeight;
-  renderer.setSize(W, H, false);
+  fitRenderer(W, H);
 
   // sounds tied to phase changes
   if (sim.ph === 'count') { const c = Math.ceil(sim.pt); if (c !== lastCount && c > 0) { SFX.beep(520); lastCount = c; } }
@@ -1222,7 +1271,7 @@ function frame(now) {
   // aim preview for each local player
   for (const p of locals) {
     const tk = sim.tanks.get(p.id), l = aimLine(p.id, p.color);
-    if (tk && tk.alive && sim.ph !== 'between' && sim.ph !== 'over') { const ls = S.snaps[S.snaps.length - 1], le = ls && ls.tm.get(p.id), ax_ = le ? le[1] : tk.x, az_ = le ? le[2] : tk.z, ah_ = le ? le[3] : tk.h; S.aim[p.id] = predictPath(ax_, az_, ah_, p.id, sim); updateAimLine(l, S.aim[p.id]); }
+    if (tk && tk.alive && sim.ph !== 'between' && sim.ph !== 'over') { const ls = S.snaps[S.snaps.length - 1], le = !tk.pred && ls && ls.tm.get(p.id), ax_ = le ? le[1] : tk.x, az_ = le ? le[2] : tk.z, ah_ = le ? le[3] : tk.h; S.aim[p.id] = predictPath(ax_, az_, ah_, p.id, sim); updateAimLine(l, S.aim[p.id]); }
     else { delete S.aim[p.id]; l.userData.ring.visible = false; }
   }
 
