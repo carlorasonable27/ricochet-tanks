@@ -90,7 +90,6 @@ $('bSet').onclick = openSettings; $('bSetMenu').onclick = openSettings; $('sClos
 $('sMusic').oninput = (e) => { CFG.music = +e.target.value; saveCfg(); audioInit(); Music.setVol(); };
 $('sSfx').oninput = (e) => { CFG.sfx = +e.target.value; saveCfg(); audioInit(); if (sfxGain) sfxGain.gain.setTargetAtTime(CFG.sfx / 100, AC.currentTime, 0.03); };
 $('sSfx').onchange = () => SFX.fire(0.6, 0);
-$('sCam').value = CFG.cam; $('sCam').onchange = (e) => { CFG.cam = e.target.value; saveCfg(); };
 $('sShake').onchange = (e) => { CFG.shake = e.target.checked; saveCfg(); };
 $('sQual').onchange = (e) => { CFG.quality = e.target.value; qLow = false; saveCfg(); applyQuality(); };
 $('bHelp').onclick = () => showHowTo(() => {}, 'Got it'); $('bHelpMenu').onclick = () => showHowTo(() => {}, 'Got it');
@@ -1527,7 +1526,9 @@ function placeCamera(p, tk, dt, high) {
   const v = S.views[p.id] || (S.views[p.id] = { x: tk.x, z: tk.z, h: tk.h, d: 9 });
   const kp = 1 - Math.exp(-dt * 16), kh = 1 - Math.exp(-dt * 3.2);
   v.x = lerp(v.x, tk.x, kp); v.z = lerp(v.z, tk.z, kp);
-  if (CFG.cam === 'fixed') v.h = -Math.PI / 2; else { const dh = angDiff(tk.h, v.h) * kh, mx = 0.9 * dt; v.h += clamp(dh, -mx, mx); }   // calm camera: slow, rate-capped turning
+  { const diff = angDiff(tk.h, v.h);   // camera waits ~0.45 s after you start turning, then eases round slowly
+    if (Math.abs(diff) > 0.04) v.lag = (v.lag || 0) + dt; else v.lag = 0;
+    if (v.lag > 0.45) { const mx = 0.8 * dt; v.h += clamp(diff * kh, -mx, mx); } }   // calm camera: slow, rate-capped turning
   if (high) {
     const fx0 = Math.cos(v.h), fz0 = Math.sin(v.h);
     camera.fov = 60; camera.position.set(v.x - fx0 * 8, 23, v.z - fz0 * 8); camera.lookAt(v.x + fx0 * 14, 0, v.z + fz0 * 14);
