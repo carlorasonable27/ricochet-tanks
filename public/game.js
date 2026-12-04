@@ -6,7 +6,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, k) => a + (b - a) * k;
 const angLerp = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
 const WALL_H = 4.2;
-const POWER_INFO = { homing: ['HOMING MISSILE', '#ff6a4d', 'FIRE to launch it'], mega: ['MEGA SHELL', '#ffb020', 'FIRE, then FIRE again to burst'] };
+const POWER_INFO = { homing: ['HOMING MISSILE', '#ff6a4d', 'Flies straight 3s, then hunts'], mega: ['MEGA SHELL', '#ffb020', 'FIRE, then FIRE again to burst'] };
 
 const S = window.__S = {
   ws: null, id: 0, code: '', hostId: 0, isHost: false, myPid: 0,
@@ -78,6 +78,13 @@ $('sQual').onchange = (e) => { CFG.quality = e.target.value; qLow = false; saveC
 $('bHelp').onclick = () => showHowTo(() => {}, 'Got it'); $('bHelpMenu').onclick = () => showHowTo(() => {}, 'Got it');
 function askLeave() { $('dlgT').textContent = S.isHost ? 'Close this room?' : 'Leave this room?'; $('dlgP').textContent = S.isHost ? 'The game ends for everyone in it.' : 'You will go back to the main menu.'; $('dlg').style.display = 'flex'; }
 function goHome() { if (S.code) askLeave(); else showScreen('scrHome'); }
+function toggleFull() {
+  const d = document, el = d.documentElement, on = d.fullscreenElement || d.webkitFullscreenElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (on) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+  if (!req) { toast('On iPhone: tap Share, then Add to Home Screen, to play fullscreen.'); return; }
+  Promise.resolve(req.call(el)).then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }).catch(() => toast('Fullscreen is not allowed here.'));
+}
+$('bFull').onclick = toggleFull;
 $('bHome').onclick = goHome; $('lobbyBack').onclick = goHome; $('sLeave').onclick = () => { hideEl('settings'); askLeave(); };
 $('dlgNo').onclick = () => hideEl('dlg');
 $('dlgYes').onclick = () => { try { location.hash = ''; } catch (e) {} location.reload(); };
@@ -112,7 +119,7 @@ function showHowTo(go, label) {
   if (!loc.length) h += '<div class="hc"><span>Use your keyboard: W A S D to drive, Space to fire</span></div>';
   h += '</div><div class="hgrid"><div><h3>How to win</h3><p>Shoot the other tanks. Last tank alive wins the round (+1 point). First to <b>' + S.goal + '</b> wins the match. A new random maze every round.</p></div>' +
     '<div><h3>Aim like a pro</h3><p>The dotted line shows where your shell will fly, bounces included. A red ring means it would hit a tank. Walls block the barrel: no shots through walls!</p></div>' +
-    '<div><h3>Power-ups</h3><p><b style="color:#ff6a4d">Homing missile</b>: as fast as a tank, locks onto the nearest tank (even you!). Run, or hide until it burns out. A red heart warns you.</p><p><b style="color:#ffb020">Mega shell</b>: slow. Press fire again to burst into shrapnel that pierces walls.</p><p><b style="color:#5fe3ff">Shield</b>: blocks the next shell that hits you.</p></div>' +
+    '<div><h3>Power-ups</h3><p><b style="color:#ff6a4d">Homing missile</b>: for 3 seconds it flies and bounces like a normal shell. Then it slows to tank speed and hunts the nearest tank (even you!). Run, or hide until it burns out. A red heart warns you.</p><p><b style="color:#ffb020">Mega shell</b>: slow. Press fire again to burst into shrapnel that pierces walls.</p><p><b style="color:#5fe3ff">Shield</b>: blocks the next shell that hits you.</p></div>' +
     '<div><h3>Good to know</h3><p>You see faint enemy outlines through walls. Shells bounce, so you can hit yourself. Crates drop in the maze every few seconds. <kbd>M</kbd> toggles music.</p></div></div>';
   box.innerHTML = h; $('howto').style.display = 'flex';
   $('howGo').onclick = () => { $('howto').style.display = 'none'; go(); };
@@ -292,6 +299,7 @@ const SFX = {
   explode(v, p) { osc('sine', 60, 20, 1.4, 1.0 * v, p); noiseBurst(0.5 * v, p, 1.6, 900, 60); noiseBurst(1.0 * v, p, 1.0, 1900, 80); osc('sine', 85, 26, 0.95, 1.0 * v, p); osc('sawtooth', 320, 48, 0.45, 0.22 * v, p); noiseBurst(0.18 * v, p, 0.55, 4000, 900, 'highpass', 0.12); },
   pickup(v, p) { [620, 830, 1120].forEach((f, i) => osc('sine', f, f * 1.02, 0.1, 0.16 * v, p, i * 0.08)); },
   shield(v, p) { osc('triangle', 1300, 260, 0.3, 0.2 * v, p); noiseBurst(0.12 * v, p, 0.25, 7000, 2000, 'highpass'); },
+  lock(v, p) { osc('square', 900, 1400, 0.09, 0.12 * v, p); osc('square', 900, 1400, 0.09, 0.12 * v, p, 0.14); },
   click() { osc('square', 520, 800, 0.05, 0.07); osc('sine', 1040, 1040, 0.05, 0.05); },
   back() { osc('square', 440, 260, 0.07, 0.07); },
   beep(f) { osc('square', f, f, 0.13, 0.12); },
@@ -368,7 +376,7 @@ const HAZE = '#f3dca8';
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(HAZE);
 scene.fog = new THREE.Fog(HAZE, 85, 340);
-scene.add(new THREE.HemisphereLight('#cfe6ff', '#d9a95a', 1.0));
+const hemi = new THREE.HemisphereLight('#cfe6ff', '#d9a95a', 1.0); scene.add(hemi); let skyDome = null;
 const sun = new THREE.DirectionalLight('#fff0cc', 1.0);
 sun.position.set(100, 150, 90); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 80, bottom: -80, near: 10, far: 400 }); sun.shadow.bias = -0.0006;
@@ -405,7 +413,7 @@ const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, gradient
     for (let k = 0; k < 5; k++) { const ox = cx + k * r * 0.6, oy = cy + (Math.random() - 0.5) * 14, rr_ = r * (0.7 + Math.random() * 0.5); const gg = x.createRadialGradient(ox, oy, 2, ox, oy, rr_); gg.addColorStop(0, 'rgba(255,255,255,.9)'); gg.addColorStop(0.6, 'rgba(255,255,255,.5)'); gg.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gg; x.fillRect(ox - rr_, oy - rr_, rr_ * 2, rr_ * 2); }
   }
   const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.MeshBasicMaterial({ map: srgb(new THREE.CanvasTexture(c)), side: THREE.BackSide, fog: false, depthWrite: false }));
-  dome.renderOrder = -1; scene.add(dome);
+  dome.renderOrder = -1; scene.add(dome); skyDome = dome;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshLambertMaterial({ color: '#dcae62' }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.15; ground.receiveShadow = true; scene.add(ground);
 })();
@@ -469,14 +477,15 @@ const wallTopMat = toon('#7a8068', { side: THREE.DoubleSide }), camoTex = camoTe
 
 function wallGeometries(rects) {
   const S_ = { p: [], n: [], u: [], c: [], i: [] }, T_ = { p: [], n: [], i: [] };
+  let vr = 1;
   const quad = (g, ps, n, uvs, cols) => {
     const base = g.p.length / 3;
-    ps.forEach((p, k) => { g.p.push(p[0], p[1], p[2]); g.n.push(n[0], n[1], n[2]); if (uvs) g.u.push(uvs[k][0], uvs[k][1]); if (cols) g.c.push(cols[k], cols[k], cols[k]); });
+    ps.forEach((p, k) => { g.p.push(p[0], p[1], p[2]); g.n.push(n[0], n[1], n[2]); if (uvs) g.u.push(uvs[k][0], uvs[k][1]); if (cols) g.c.push(cols[k] * vr, cols[k] * vr, cols[k] * vr); });
     g.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
   const H = WALL_H, K = 4;
   for (const r of rects) {
-    const { x0, x1, z0, z1 } = r, dx = x1 - x0, dz = z1 - z0;
+    const { x0, x1, z0, z1 } = r, dx = x1 - x0, dz = z1 - z0; vr = 0.84 + ((Math.sin(x0 * 12.9898 + z0 * 78.233) * 43758.5453) % 1 + 1) % 1 * 0.16;
     quad(S_, [[x1, 0, z1], [x1, 0, z0], [x1, H, z0], [x1, H, z1]], [1, 0, 0], [[z1 / K, 0], [z0 / K, 0], [z0 / K, H / K], [z1 / K, H / K]], [0.7, 0.7, 1, 1]);
     quad(S_, [[x0, 0, z0], [x0, 0, z1], [x0, H, z1], [x0, H, z0]], [-1, 0, 0], [[z0 / K, 0], [z1 / K, 0], [z1 / K, H / K], [z0 / K, H / K]], [0.7, 0.7, 1, 1]);
     quad(S_, [[x0, 0, z1], [x1, 0, z1], [x1, H, z1], [x0, H, z1]], [0, 0, 1], [[x0 / K, 0], [x1 / K, 0], [x1 / K, H / K], [x0 / K, H / K]], [0.7, 0.7, 1, 1]);
@@ -492,8 +501,20 @@ function wallGeometries(rects) {
   return [mk(S_, true), mk(T_, false)];
 }
 
+const THEMES = [
+  { haze: '#f3dca8', dome: '#ffffff', sun: '#fff0cc', hs: '#cfe6ff', hg: '#d9a95a', near: 85, far: 340 },
+  { haze: '#f2a36e', dome: '#ffb98c', sun: '#ff9a55', hs: '#ffc9a0', hg: '#b5603a', near: 70, far: 320 },
+  { haze: '#cdb48f', dome: '#d9c4a2', sun: '#f1ddb8', hs: '#e6d2b0', hg: '#b89a68', near: 38, far: 210 },
+  { haze: '#c4d3ea', dome: '#b9c9ff', sun: '#ffe0bd', hs: '#c8d8ff', hg: '#c9a574', near: 80, far: 330 },
+];
+function applyTheme(t) {
+  scene.background.set(t.haze); scene.fog.color.set(t.haze); scene.fog.near = t.near; scene.fog.far = t.far;
+  if (skyDome) skyDome.material.color.set(t.dome);
+  sun.color.set(t.sun); hemi.color.set(t.hs); hemi.groundColor.set(t.hg);
+}
 let mini = null;
 function buildWorld(m) {
+  applyTheme(THEMES[(m.rects.length * 7 + Math.floor(m.W)) % THEMES.length]);
   S.round = { W: m.W, H: m.H, C: m.C, rects: m.rects.map((r) => ({ x0: r[0], z0: r[1], x1: r[2], z1: r[3] })) };
   S.snaps = []; S.trails = {}; S.pings = {}; S.views = {}; S.lastBl = new Map(); S.aim = {};
   for (const m2 of bulletMeshes.values()) scene.remove(m2); bulletMeshes.clear();
@@ -509,6 +530,12 @@ function buildWorld(m) {
   // soft contact shadow baked next to every wall
   const sc = 12, [ac, ax] = cvs(Math.ceil((W + 20) * sc), Math.ceil((H + 20) * sc));
   for (let i = 10; i >= 1; i--) { ax.fillStyle = 'rgba(0,0,0,0.05)'; const e = i * 0.16 * sc; for (const k of rects) ax.fillRect((k.x0 + 10) * sc - e, (k.z0 + 10) * sc - e, (k.x1 - k.x0) * sc + 2 * e, (k.z1 - k.z0) * sc + 2 * e); }
+  ax.strokeStyle = 'rgba(70,50,25,0.07)'; ax.lineWidth = 2;
+  for (let gx = 0; gx <= W; gx += C) { ax.beginPath(); ax.moveTo((gx + 10) * sc, 10 * sc); ax.lineTo((gx + 10) * sc, (H + 10) * sc); ax.stroke(); }
+  for (let gz = 0; gz <= H; gz += C) { ax.beginPath(); ax.moveTo(10 * sc, (gz + 10) * sc); ax.lineTo((W + 10) * sc, (gz + 10) * sc); ax.stroke(); }
+  for (let i = 0; i < 70; i++) { const cx = (10 + Math.random() * W) * sc, cz = (10 + Math.random() * H) * sc, r = (0.5 + Math.random() * 1.6) * sc, g = ax.createRadialGradient(cx, cz, 0, cx, cz, r); g.addColorStop(0, 'rgba(40,28,16,.22)'); g.addColorStop(1, 'rgba(40,28,16,0)'); ax.fillStyle = g; ax.fillRect(cx - r, cz - r, r * 2, r * 2); }
+  ax.strokeStyle = 'rgba(60,40,20,.28)'; ax.lineWidth = 1.5;
+  for (let i = 0; i < 40; i++) { let cx = (10 + Math.random() * W) * sc, cz = (10 + Math.random() * H) * sc; ax.beginPath(); ax.moveTo(cx, cz); for (let k = 0; k < 5; k++) { cx += (Math.random() - 0.5) * 1.6 * sc; cz += (Math.random() - 0.5) * 1.6 * sc; ax.lineTo(cx, cz); } ax.stroke(); }
   const ao = new THREE.Mesh(new THREE.PlaneGeometry(W + 20, H + 20), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(ac), transparent: true, depthWrite: false }));
   ao.rotation.x = -Math.PI / 2; ao.position.set(W / 2, 0.03, H / 2); world.add(ao);
   const [sideGeo, topGeo] = wallGeometries(rects);
@@ -676,6 +703,12 @@ function buildScenery(W, H) {
 
 /* ------------------------------------ tanks ---------------------------------- */
 const BX = new THREE.BoxGeometry(1, 1, 1), CY = new THREE.CylinderGeometry(1, 1, 1, 16), SP = new THREE.SphereGeometry(1, 16, 10), HEMI = new THREE.SphereGeometry(1, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2);
+const starMat = (() => {
+  const [c, x] = cvs(128, 128); x.fillStyle = 'rgba(245,245,235,.92)'; x.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 24 : 58; x.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } x.closePath(); x.fill();
+  x.strokeStyle = 'rgba(30,30,25,.55)'; x.lineWidth = 3; x.stroke();
+  return new THREE.MeshBasicMaterial({ map: srgb(new THREE.CanvasTexture(c)), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+})();
 function makeTank(color, name) {
   const g = new THREE.Group(), root = new THREE.Group(); root.scale.setScalar(0.86); g.add(root);
   const col = new THREE.Color(color);
@@ -707,6 +740,9 @@ function makeTank(color, name) {
   bk.add(BX, olive, { p: [-1.45, 1.62, 0], s: [0.5, 0.3, 0.8], o: false });
   bk.add(CY, dark, { p: [-1.0, 3.45, -0.85], s: [0.03, 1.9, 0.03], o: false });
   for (const z of [-1.0, 1.0]) bk.add(BX, olive, { p: [0.4, 1.45, z * 1.05], s: [3.2, 0.12, 0.2], o: false });
+  for (const z of [-1.78, 1.78]) { bk.add(BX, olive, { p: [0, 0.95, z], s: [3.7, 0.5, 0.08] }); for (let i = -1; i <= 1; i++) bk.add(SP, steel, { p: [i * 1.1, 0.95, z + Math.sign(z) * 0.06], s: [0.07, 0.07, 0.07], o: false }); }
+  for (const z of [-1.0, 1.0]) for (let i = 0; i < 3; i++) bk.add(CY, dark, { p: [-0.1 - i * 0.16, 2.55, z * 0.95], r: [0.5 * Math.sign(z), 0, Math.PI / 2 - 0.5], s: [0.07, 0.4, 0.07], o: false });
+  bk.add(CY, steel, { p: [-0.45, 3.0, 0.4], s: [0.38, 0.08, 0.38], o: false });
   // turret
   bk.add(CY, shade, { p: [-0.45, 2.85, 0.4], s: [0.34, 0.1, 0.34], o: false });
   bk.add(CY, dark, { p: [0.0, 3.0, 0.4], r: [0, 0, Math.PI / 2], s: [0.05, 0.9, 0.05], o: false });
@@ -716,6 +752,7 @@ function makeTank(color, name) {
   bk.add(CY, shade, { p: [-0.6, 3.1, 0], s: [0.3, 0.3, 0.3] });
   for (const z of [-0.8, 0.8]) bk.add(SP, steel, { p: [0.1, 2.45, z * 0.9], s: [0.1, 0.1, 0.1], o: false });
   const bodyMeshes = bk.build(root, true, outlineMat);
+  { const st = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), starMat); st.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); st.position.set(-0.55, 2.17, 0); root.add(st); }
   const ghostMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.36, depthWrite: false }); ghostMat.depthFunc = THREE.GreaterDepth;   // only where something hides the tank
   const ghosts = [new THREE.Mesh(bodyMeshes[bodyMeshes.length - 1].geometry, ghostMat)];
   ghosts[0].renderOrder = 6; root.add(ghosts[0]);
@@ -807,7 +844,7 @@ function onSnap(m) {
   for (const b of m.bl) {
     cur.set(b[0], [b[3], b[4]]);
     const p = prev.get(b[0]);
-    if ((b[6] === 'n' || b[6] === 'g') && p && (Math.sign(p[0]) !== Math.sign(b[3]) || Math.sign(p[1]) !== Math.sign(b[4]))) {
+    if ((b[6] === 'n' || b[6] === 'g' || (b[6] === 'm' && !b[7])) && p && (Math.sign(p[0]) !== Math.sign(b[3]) || Math.sign(p[1]) !== Math.sign(b[4]))) {
       const [v, pan] = spat(b[1], b[2]); SFX.ricochet(v, pan); sparks(b[1], 1.7, b[2], 9, '#ffe6a0'); addShake(0.18, v);
       addFx({ x: b[1], y: 1.7, z: b[2], vy: 0.8, life: 0.7, size: 0.9, grow: 2.6, color: '#cdbf9c', op: 0.5, drag: 1.5 });
       for (let q = 0; q < 4; q++) addFx({ x: b[1], y: 1.7, z: b[2], vx: (Math.random() - 0.5) * 6, vy: 2 + Math.random() * 4, vz: (Math.random() - 0.5) * 6, life: 0.5, size: 0.32, grow: -0.1, color: '#8d887a', drag: 1 });
@@ -822,6 +859,8 @@ function onSnap(m) {
       if (tm) { tm.userData.recoil = 1; tm.userData.flashT = 0.09; } addShake(0.35, v);
       const t = m.tm.get(pid);
       if (t) { const mx = x + Math.cos(t[3]) * 2.6, mz = z + Math.sin(t[3]) * 2.6; addFx({ x: mx, y: 1.95, z: mz, vx: Math.cos(t[3]) * 3, vz: Math.sin(t[3]) * 3, life: 0.7, size: 1.2, grow: 3, color: '#cfcfcf', op: 0.5, drag: 2 }); sparks(mx, 1.95, mz, 5, '#ffd37a'); }
+    } else if (k === 'h') {
+      SFX.lock(v, pan); sparks(x, 1.8, z, 12, '#ff6a4d'); addFx({ x, y: 1.8, z, life: 0.5, size: 1, grow: 6, color: '#ff4d3a', add: true, op: 0.8 });
     } else if (k === 'm' || k === 'g') {
       if (k === 'm') SFX.missile(v, pan); else SFX.mega(v, pan); addShake(0.6, v);
       const tm = tankMeshes.get(pid); if (tm) { tm.userData.recoil = 1; tm.userData.flashT = 0.12; }
@@ -1168,8 +1207,9 @@ function drawHud(views, sim, now, W, H) {
   else if (sim.ph === 'play' && now < S.goUntil) big = 'GO!';
   else if (sim.ph === 'between' || sim.ph === 'over') { big = S.msg; small = sim.ph === 'between' ? 'Next maze coming up…' : S.isHost ? '' : 'Waiting for the host…'; }
   if (big) {
+    if (big.length > 3) { const sz = clamp(W / 18, 26, 52); hx.font = '800 ' + sz + 'px system-ui,sans-serif'; const bw = hx.measureText(big).width + 70; hx.fillStyle = 'rgba(10,16,10,.72)'; rr(W / 2 - bw / 2, H / 2 - 20 - sz * 0.95, bw, sz * 1.5 + (small ? 40 : 14), 16); hx.fill(); hx.strokeStyle = '#ffd23e'; hx.lineWidth = 3; hx.stroke(); }
     hx.save(); hx.shadowColor = 'rgba(0,0,0,.6)'; hx.shadowBlur = 12;
-    txt(big, W / 2, H / 2 - 20, clamp(W / 14, 36, 84), '#fff', 'center', 800); hx.restore();
+    txt(big, W / 2, H / 2 - 20, big.length > 3 ? clamp(W / 18, 26, 52) : clamp(W / 14, 36, 84), '#fff', 'center', 800); hx.restore();
     if (small) txt(small, W / 2, H / 2 + 20, 20, '#e6f2ee', 'center', 500);
   }
 }

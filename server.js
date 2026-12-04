@@ -47,7 +47,7 @@ const TANK_R = 1.5, V = 10, TURN = 2.5;
 const BUL_V = 22, BUL_R = 0.3, BUL_LIFE = 8, MAXAMMO = 6;
 const MAX_PLAYERS = 8, MAX_LOCAL = 4;
 const POWERS = ['homing', 'mega', 'shield'];
-const MV = 10, MTURN = 2.6, MEGA_V = 11;      // homing missile speed (= tank speed), its turn rate, mega shell speed
+const MV = 10, MTURN = 2.6, MEGA_V = 11, ARM_T = 3;      // homing missile speed (= tank speed), its turn rate, mega shell speed
 const POWER_TIME = 10;
 const COLORS = ['#ff4d5e', '#3a9bff', '#43d17a', '#ffc83d', '#b46bff', '#ff8a3d', '#2fd6c8', '#ff6bb5'];
 
@@ -276,7 +276,7 @@ function muzzleBlocked(r, t) {            // a wall between the tank and the end
 function fireSpecial(r, p) {
   const t = p.tank, kind = t.power === 'homing' ? 'm' : 'g', sp = kind === 'm' ? MV : MEGA_V;
   const x = t.x + Math.cos(t.h) * 2.1, z = t.z + Math.sin(t.h) * 2.1;
-  r.spawn.push({ id: r.bid++, kind, x, z, h: t.h, vx: Math.cos(t.h) * sp, vz: Math.sin(t.h) * sp, own: p.id, life: kind === 'm' ? 10 : 8, age: 0, bounces: 0, tgt: 0, pathT: 0, path: null });
+  r.spawn.push({ id: r.bid++, kind, x, z, h: t.h, vx: Math.cos(t.h) * (kind === 'm' ? BUL_V : sp), vz: Math.sin(t.h) * (kind === 'm' ? BUL_V : sp), own: p.id, life: kind === 'm' ? 13 : 8, age: 0, bounces: 0, tgt: 0, pathT: 0, path: null });
   r.events.push([kind, p.id, r2(x), r2(z)]);
   t.power = null;
 }
@@ -289,10 +289,15 @@ function detonate(r, b) {
   r.events.push(['x', b.own, r2(b.x), r2(b.z)]);
 }
 function stepMissile(r, b, dt) {
+  if (b.age < ARM_T) {                                       // first 3 seconds: flies and bounces like a normal shell
+    b.tgt = 0; b.vx = Math.cos(b.h) * BUL_V; b.vz = Math.sin(b.h) * BUL_V;
+    advanceBullet(b, dt, r.rects); b.h = Math.atan2(b.vz, b.vx);
+    return;
+  }
+  if (!b.homed) { b.homed = true; r.events.push(['h', b.own, r2(b.x), r2(b.z)]); }
   let best = null, bd = 1e9; b.tgt = 0;
   for (const p of r.players.values()) {
     const t = p.tank; if (!t.alive) continue;
-    if (p.id === b.own && b.age < 0.7) continue;          // short grace so it leaves the barrel first
     const d = Math.hypot(t.x - b.x, t.z - b.z);
     if (d < bd) { bd = d; best = t; b.tgt = p.id; }
   }
