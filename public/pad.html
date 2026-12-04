@@ -68,7 +68,7 @@ function connect() {
       $('name').textContent = m.name; $('msg').textContent = 'Connected';
       const pips = $('pips'); pips.innerHTML = ''; for (let i = 0; i < 6; i++) { const d = document.createElement('div'); d.className = 'pip on'; pips.appendChild(d); }
     } else if (m.t === 'pi') {
-      [...$('pips').children].forEach((d, i) => d.classList.toggle('on', i < m.ammo));
+      [...$('pips').children].forEach((d, i) => { d.style.display = i < (m.max || 6) ? '' : 'none'; d.classList.toggle('on', i < m.ammo); });
       $('power').textContent = m.power || '';
       $('score').textContent = 'Wins ' + m.score;
       const dead = !m.alive && m.ph === 'play';

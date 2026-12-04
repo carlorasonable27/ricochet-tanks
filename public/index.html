@@ -112,6 +112,22 @@ button.danger{background:#c23b3b;color:#fff;box-shadow:0 4px 0 #7d1f1f}
 .srow input[type=range]{width:190px;accent-color:#ffd23e}.srow input[type=checkbox]{width:22px;height:22px;accent-color:#ffd23e}
 html.remote #scrOnline .mlist,html.remote #scrOnline .divider,html.remote #scrOnline .back,html.remote #usePhone,html.remote #scrOnline .sub{display:none}
 #mute{position:static!important}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.mode{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 6px;font-size:12.5px;border-radius:10px;background:#2b3a2a;color:#e8efe0;border:2px solid #1b2214;box-shadow:0 3px 0 #1b2214;line-height:1.15}
+.mode i{font-style:normal;font-size:22px}
+.mode b{font-family:var(--display)}
+.mode.on{background:linear-gradient(#ffd84e,#e6a914);color:#2a1d00;border-color:#8a6200;box-shadow:0 3px 0 #8a6200}
+.mode:disabled{opacity:.5}.mode.on:disabled{opacity:1}
+#modeDesc{font-size:13px;line-height:1.4;margin:8px 0 12px;color:#d7e2d0}
+select.skin{font-size:13px;padding:4px 6px;border-radius:8px;max-width:120px}
+.prof{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.lvl{background:var(--gold);color:#2a1d00;font-weight:800;border-radius:8px;padding:2px 7px}
+.xpbar{flex:1;min-width:80px;height:10px;border-radius:6px;background:rgba(255,255,255,.15);overflow:hidden}.xpbar i{display:block;height:100%;background:linear-gradient(90deg,#5fe3ff,#43d17a)}
+#statsBody{overflow:auto}
+.stt{width:100%;border-collapse:collapse;font-size:14px}.stt th{color:var(--gold);font-family:var(--display);text-align:left;padding:4px 6px}.stt td{padding:6px;border-top:1px solid rgba(255,255,255,.1)}.stt i{display:inline-block;width:14px;height:14px;border-radius:50%}.stt tr.win td{background:rgba(255,210,62,.12)}
+.xpbox{margin-top:14px;padding:12px;border-radius:12px;background:rgba(255,255,255,.07)}.xpbox span{color:var(--muted);font-size:12px}.lvup{margin:8px 0 0;color:var(--gold);font-weight:800}
+#stats .sbox{width:min(640px,100%)}
+
 body.ingame #topbar{top:84px}
 </style>
 </head>
@@ -127,6 +143,7 @@ body.ingame #topbar{top:84px}
   <label class="srow">Screen shake <input type="checkbox" id="sShake"></label>
   <label class="srow">Graphics <select id="sQual"><option value="auto">Auto</option><option value="high">High</option><option value="low">Low (faster)</option></select></label>
   <div class="row" style="justify-content:space-between;margin-top:18px"><button class="danger" id="sLeave">Leave game</button><button class="go" id="sClose">Done</button></div></div></div>
+<div class="modal" id="stats"><div class="box sbox"><h2 id="statsTitle">Match over</h2><div id="statsBody"></div><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="alt" id="stClose">Close</button><button class="alt" id="stLobby">Back to lobby</button><button class="go" id="stAgain">Play again</button></div></div></div>
 <div class="modal" id="dlg"><div class="box sbox"><h2 id="dlgT">Leave?</h2><p id="dlgP" style="color:#d7e2d0"></p><div class="row" style="justify-content:flex-end"><button class="alt" id="dlgNo">Stay</button><button class="danger" id="dlgYes">Leave</button></div></div></div>
 <div id="howto"><div class="box"><h2>Briefing, soldier</h2><div id="howBody"></div><div class="row" style="justify-content:flex-end"><button class="go" id="howGo">Ready. Start the battle!</button></div></div></div>
 <div id="again"><button class="go" id="btnAgain">Play again</button><button class="alt" id="btnLobby">Back to lobby</button></div>
@@ -136,6 +153,7 @@ body.ingame #topbar{top:84px}
     <div class="scr on" id="scrHome">
       <h1>Ricochet <span>Tanks</span></h1>
       <p class="tag">SHELLS BOUNCE. SO DO YOUR PROBLEMS.</p>
+      <div class="prof" id="profBar" style="margin:-6px 0 14px"></div>
       <div class="mlist">
         <button class="mbtn go" id="goSolo"><i>▶</i>Play vs bot</button>
         <button class="mbtn" data-go="scrOnline"><i>🌐</i>Play online with friends</button>
@@ -182,6 +200,10 @@ body.ingame #topbar{top:84px}
         <div id="invite"><input id="inviteUrl" readonly aria-label="Invite link"><button class="alt" id="copyLink">Copy link</button></div>
       </div>
     </div>
+    <div class="prof" id="profBar2" style="margin:0 0 14px"></div>
+    <h2>Map &amp; mode</h2>
+    <div class="modes" id="modes"></div>
+    <p id="modeDesc"></p>
     <h2>Players <span id="pcount" style="color:var(--muted);font-weight:500"></span></h2>
     <div class="plist" id="plist"></div>
     <div id="hostBar" class="col">
@@ -193,7 +215,8 @@ body.ingame #topbar{top:84px}
       <div class="row">
         <label for="goal" style="color:var(--muted)">First to</label>
         <select id="goal"><option>3</option><option selected>5</option><option>7</option><option>10</option></select>
-        <span style="color:var(--muted)">round wins</span>
+        <span style="color:var(--muted)" id="goalUnit">round wins</span>
+        <label style="color:var(--muted);display:flex;gap:6px;align-items:center"><input type="checkbox" id="modsOn" style="width:18px;height:18px;padding:0"> random twists</label>
         <button class="go" id="btnStart" style="margin-left:auto">Start game</button>
       </div>
     </div>
