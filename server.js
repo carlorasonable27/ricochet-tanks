@@ -383,7 +383,7 @@ function startRound(r) {
   r.bullets = []; r.spawn = []; r.crates = []; r.mines = []; r.decoys = []; r.crateT = 2;
   r.roundNo++; r.roundT = 0; r.msg = '';
   spawnAll(r);
-  r.phase = 'count'; r.phaseT = 3;
+  r.phase = 'count'; r.phaseT = 4.5;
   const m = roundMsg(r); for (const s of r.screens) send(s, m);
   sendMeta(r);
 }

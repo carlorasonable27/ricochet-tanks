@@ -574,6 +574,11 @@ function wallGeometries(rects, tintFn) {
     quad(S_, [[x0, 0, z1], [x1, 0, z1], [x1, H, z1], [x0, H, z1]], [0, 0, 1], [[x0 / K, 0], [x1 / K, 0], [x1 / K, H / K], [x0 / K, H / K]], [0.7, 0.7, 1, 1]);
     quad(S_, [[x1, 0, z0], [x0, 0, z0], [x0, H, z0], [x1, H, z0]], [0, 0, -1], [[x1 / K, 0], [x0 / K, 0], [x0 / K, H / K], [x1 / K, H / K]], [0.7, 0.7, 1, 1]);
     quad(T_, [[x0, H, z0], [x1, H, z0], [x1, H, z1], [x0, H, z1]], [0, 1, 0], null, null);
+    const bx = (d, y0, y1) => { const a = x0 - d, b = x1 + d, c = z0 - d, e = z1 + d;           // a slightly wider ring: cap lip and base skirt
+      quad(T_, [[b, y0, e], [b, y0, c], [b, y1, c], [b, y1, e]], [1, 0, 0]); quad(T_, [[a, y0, c], [a, y0, e], [a, y1, e], [a, y1, c]], [-1, 0, 0]);
+      quad(T_, [[a, y0, e], [b, y0, e], [b, y1, e], [a, y1, e]], [0, 0, 1]); quad(T_, [[b, y0, c], [a, y0, c], [a, y1, c], [b, y1, c]], [0, 0, -1]);
+      quad(T_, [[a, y1, c], [b, y1, c], [b, y1, e], [a, y1, e]], [0, 1, 0]); };
+    bx(0.14, H - 0.28, H + 0.12); bx(0.1, 0, 0.55);
   });
   const mk = (g, withUV) => {
     const geo = new THREE.BufferGeometry();
@@ -883,6 +888,7 @@ function buildWorld(m) {
 const COLS_ = 12, ROWS_ = 8;
 
 function scatterDetail(mode, R) {              // lots of tiny floor details: flat decals and low bits, no collision
+  if (CFG.quality === 'low') return;
   const bk = makeBaker(), { W, H } = R, rr = (a, b) => a + Math.random() * (b - a);
   const BXg = new THREE.BoxGeometry(1, 1, 1), CYg = new THREE.CylinderGeometry(1, 1, 1, 8), SPg = new THREE.SphereGeometry(1, 7, 5), CNg = new THREE.ConeGeometry(1, 1, 6), PLg = new THREE.CircleGeometry(1, 14);
   const cache = {}, lam = (c) => cache['l' + c] || (cache['l' + c] = new THREE.MeshLambertMaterial({ color: c })), fl = (c, o = 1) => cache['f' + c + o] || (cache['f' + c + o] = new THREE.MeshBasicMaterial({ color: c, transparent: o < 1, opacity: o, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
@@ -1312,6 +1318,18 @@ function makeTank(color, name, skin, theme) {
   bk.add(SP, gold, { p: [0.7, 2.75, 0], s: [0.3, 0.3, 0.3], o: false });
   bk.add(CY, shade, { p: [-0.6, 3.1, 0], s: [0.3, 0.3, 0.3] });
   for (const z of [-0.8, 0.8]) bk.add(SP, steel, { p: [0.1, 2.45, z * 0.9], s: [0.1, 0.1, 0.1], o: false });
+  // extra hull detail: hatch, fuel drums, tow cable, tail lights, mud flaps, smoke launchers
+  bk.add(CY, shade, { p: [-0.45, 2.52, -0.35], s: [0.36, 0.08, 0.36], o: false }); bk.add(CY, steel, { p: [-0.45, 2.6, -0.35], s: [0.26, 0.05, 0.26], o: false });
+  bk.add(BX, dark, { p: [-0.45, 2.68, -0.35], s: [0.3, 0.05, 0.05], o: false });
+  for (const z of [-0.55, 0.0]) bk.add(CY, dark, { p: [-1.95, 1.55, z], s: [0.3, 0.72, 0.3] });
+  for (const z of [-0.55, 0.0]) { bk.add(CY, steel, { p: [-1.95, 1.9, z], s: [0.32, 0.05, 0.32], o: false }); bk.add(CY, steel, { p: [-1.95, 1.2, z], s: [0.32, 0.05, 0.32], o: false }); }
+  const tail = new THREE.MeshBasicMaterial({ color: '#ff3b2f' });
+  for (const z of [-0.85, 0.85]) bk.add(BX, tail, { p: [-1.84, 1.35, z], s: [0.06, 0.16, 0.3], o: false });
+  for (const z of [-1.9, 1.9]) { bk.add(BX, dark, { p: [-2.05, 0.35, z], s: [0.1, 0.5, 0.6], o: false }); bk.add(BX, dark, { p: [2.05, 0.35, z], s: [0.1, 0.5, 0.6], o: false }); }
+  for (const z of [-0.35, -0.12, 0.12, 0.35]) bk.add(CY, steel, { p: [0.55, 2.9, z * 1.4], r: [0, 0, 0.7], s: [0.05, 0.28, 0.05], o: false });
+  for (let i = -3; i <= 3; i++) for (const z of [-1.3, 1.3]) bk.add(BX, steel, { p: [i * 0.55, 1.28, z * 0.78], s: [0.12, 0.04, 0.12], o: false });
+  bk.add(BX, olive, { p: [1.2, 1.66, 0.7], s: [0.9, 0.08, 0.5], o: false });
+  bk.add(BX, dark, { p: [1.2, 1.72, 0.7], s: [0.7, 0.04, 0.3], o: false });
   if (TH.extra) TH.extra(bk, { paint, paint2, shade, steel, dark, gold });
   const bodyMeshes = bk.build(root, true, outlineMat);
   { const st = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25), starMat); st.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); st.position.set(-0.55, 2.17, 0); root.add(st); }
@@ -1323,6 +1341,8 @@ function makeTank(color, name, skin, theme) {
   bkBarrel.add(CY, steel, { p: [0.15, 0, 0], r: [0, 0, Math.PI / 2], s: [0.58, 0.7, 0.58] });
   bkBarrel.add(CY, paint, { p: [1.3, 0, 0], r: [0, 0, Math.PI / 2], s: [0.34, 1.9, 0.34] });
   bkBarrel.add(CY, steel, { p: [2.25, 0, 0], r: [0, 0, Math.PI / 2], s: [0.5, 0.45, 0.5] });
+  for (const k of [-1, 1]) bkBarrel.add(BX, steel, { p: [2.2, k * 0.2, 0], s: [0.36, 0.06, 0.36], o: false });
+  bkBarrel.add(CY, steel, { p: [0.9, 0, 0], r: [0, 0, Math.PI / 2], s: [0.4, 0.12, 0.4], o: false });
   bkBarrel.add(CY, dark, { p: [2.48, 0, 0], r: [0, 0, Math.PI / 2], s: [0.36, 0.04, 0.36], o: false });
   const barrelMeshes = bkBarrel.build(barrel, true, outlineMat);
   const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffd37a', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
@@ -1891,7 +1911,7 @@ function drawHud(views, sim, now, W, H) {
   S.feed.forEach((f, i) => { const y = 150 + i * 20, a = clamp(1 - (now - f.t - 4500) / 1500, 0, 1); hx.globalAlpha = a; const bt = f.a ? f.a + (f.bank ? '  ⟲  ' : '  ➜  ') + f.b : f.b + ' wrecked itself'; txt(bt, W - 14, y, 13, f.bank ? '#ffd23e' : '#ffffff', 'right', 700); hx.globalAlpha = 1; });
   if (S.bankPop && now - S.bankPop.t < 1500) { const b = S.bankPop, k = (now - b.t) / 1500, sc = 1 + 0.5 * Math.exp(-k * 9); hx.save(); hx.translate(W / 2, H * 0.3); hx.scale(sc, sc); hx.globalAlpha = clamp(2 - k * 2, 0, 1); txt(b.n + '×', 0, 0, 74, b.n === 2 ? '#ffd23e' : '#ffffff', 'center', 800); txt(b.n === 2 ? 'BANK SHOT!' : 'DIRECT HIT', 0, 34, 24, b.color, 'center', 800); hx.restore(); }
   let big = '', small = '';
-  if (sim.ph === 'count') { big = String(Math.max(1, Math.ceil(sim.pt))); const mi2 = MODE_INFO[S.mode] || MODE_INFO.classic; small = S.rand ? mi2.name.toUpperCase() + ' · ' + mi2.tag : mi2.tag; }
+  if (sim.ph === 'count') drawIntro(W, H, sim, now);
   else if (sim.ph === 'play' && now < S.goUntil) big = 'GO!';
   else if (sim.ph === 'between' || sim.ph === 'over') { big = S.msg; small = sim.ph === 'between' ? 'Next maze coming up…' : S.isHost ? '' : 'Waiting for the host…'; }
   if (big) {
@@ -1902,6 +1922,34 @@ function drawHud(views, sim, now, W, H) {
   }
 }
 
+
+function wrapText(t, maxW) {
+  const words = String(t).split(' '), lines = []; let cur = '';
+  for (const w of words) { const test = cur ? cur + ' ' + w : w; if (hx.measureText(test).width > maxW && cur) { lines.push(cur); cur = w; } else cur = test; }
+  if (cur) lines.push(cur); return lines;
+}
+function drawIntro(W, H, sim, now) {           // 4-second briefing card before every round
+  const mi = MODE_INFO[S.mode] || MODE_INFO.classic, touch = isTouch(), cw = Math.min(W - 24, 560), pad = 22;
+  const goal = S.mode === 'ice' ? 'Cross every checkpoint in order and reach the finish first.' : mi.how;
+  const win = S.mode === 'classic' || S.mode === 'dust' || S.mode === 'blackout' || S.mode === 'toy' || S.mode === 'phase' ? `Be the last tank alive. First to ${S.target} round wins takes the match.` : S.rand ? `Score once to win the round. First to ${S.target} round wins takes the match.` : `First to ${S.target} ${mi.unit.toLowerCase()} wins the match.`;
+  const ctl = touch ? 'Left stick: drive   ·   Fire button: shoot   ·   Tap ⚡ for your power-up' : 'W A S D: drive   ·   SPACE: fire   ·   Pick up crates for power-ups';
+  hx.save(); hx.font = '500 15px system-ui,sans-serif';
+  const gl = wrapText(goal, cw - pad * 2), wl = wrapText(win, cw - pad * 2), ch = pad * 2 + 54 + gl.length * 20 + 14 + wl.length * 22 + 14 + 24 + 70;
+  const x = W / 2 - cw / 2, y = Math.max(70, H / 2 - ch / 2 - 10), k = clamp((4.5 - sim.pt) * 5, 0, 1), e = 1 - Math.pow(1 - k, 3);
+  hx.globalAlpha = e; hx.translate(0, (1 - e) * 24);
+  hx.fillStyle = 'rgba(8,14,12,.86)'; rr(x, y, cw, ch, 20); hx.fill(); hx.strokeStyle = '#ffd23e'; hx.lineWidth = 3; hx.stroke();
+  hx.fillStyle = '#ffd23e'; hx.fillRect(x + pad, y + pad + 44, 64, 3);
+  txt((S.rand ? 'RANDOM ROUND  ·  ' : '') + mi.icon + '  ' + mi.name.toUpperCase(), x + pad, y + pad + 34, clamp(cw / 15, 22, 36), '#fff', 'left', 800);
+  let cy = y + pad + 74; hx.font = '500 15px system-ui,sans-serif'; hx.fillStyle = '#d6e6e0'; hx.textAlign = 'left';
+  gl.forEach((l) => { hx.fillText(l, x + pad, cy); cy += 20; }); cy += 12;
+  txt('HOW TO WIN', x + pad, cy, 12, '#ffd23e', 'left', 800); cy += 20; hx.font = '700 16px system-ui,sans-serif'; hx.fillStyle = '#fff'; hx.textAlign = 'left';
+  wl.forEach((l) => { hx.fillText(l, x + pad, cy); cy += 22; }); cy += 10;
+  hx.font = '500 13px system-ui,sans-serif'; hx.fillStyle = '#9ec2b8'; hx.fillText(ctl, x + pad, cy); cy += 22;
+  if (S.round && S.round.mod && S.round.mod.label) { hx.font = '800 13px system-ui,sans-serif'; hx.fillStyle = '#ffb347'; hx.fillText('THIS ROUND: ' + S.round.mod.label, x + pad, cy); }
+  hx.textAlign = 'right'; hx.font = '800 56px system-ui,sans-serif'; hx.fillStyle = '#ffd23e'; hx.shadowColor = 'rgba(0,0,0,.6)'; hx.shadowBlur = 10;
+  hx.fillText(String(Math.max(1, Math.ceil(sim.pt))), x + cw - pad, y + pad + 44);
+  hx.restore();
+}
 /* =================================== frame =================================== */
 let lastT = performance.now(), trailT = 0, lastCount = 0, lastPh = '';
 function frame(now) {
