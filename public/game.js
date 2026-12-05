@@ -376,6 +376,7 @@ const SFX = {
   missile(v, p) { noiseBurst(0.5 * v, p, 0.7, 500, 5000, 'bandpass'); osc('sawtooth', 160, 520, 0.6, 0.18 * v, p); },
   mega(v, p) { osc('sine', 110, 28, 0.6, 0.9 * v, p); noiseBurst(0.5 * v, p, 0.4, 1500, 150); osc('square', 400, 90, 0.1, 0.14 * v, p); },
   burst(v, p) { noiseBurst(1.0 * v, p, 0.9, 3500, 200); osc('sine', 95, 24, 0.9, 1.0 * v, p); for (let i = 0; i < 6; i++) noiseBurst(0.22 * v, p, 0.12, 6000, 1800, 'highpass', 0.05 + i * 0.07); },
+  portal(v, p) { osc('sine', 300, 1400, 0.25, 0.16 * v, p); osc('triangle', 1400, 400, 0.3, 0.12 * v, p, 0.08); noiseBurst(0.1 * v, p, 0.3, 6000, 1200, 'highpass'); },
   thunk(v, p) { osc('sine', 130, 60, 0.12, 0.35 * v, p); noiseBurst(0.18 * v, p, 0.08, 1500, 300); },
   win() { [523, 659, 784, 1047].forEach((f, i) => osc('triangle', f, f, 0.22, 0.16, 0, i * 0.13)); },
   hit(v, p) { noiseBurst(0.45 * v, p, 0.16, 3200, 400); osc('sine', 220, 60, 0.22, 0.6 * v, p); osc('square', 700, 200, 0.06, 0.1 * v, p); },
@@ -836,6 +837,7 @@ function gateTex(open) {
     if (open) { x.beginPath(); x.moveTo(38, 66); x.lineTo(56, 86); x.lineTo(92, 42); x.stroke(); } else { x.beginPath(); x.arc(64, 64, 26, 0, 6.28); x.moveTo(44, 84); x.lineTo(84, 44); x.stroke(); }
     return srgb(new THREE.CanvasTexture(c)); });
 }
+function drawPortalsMini(x, s) { for (const [ax, az, bx, bz, col] of (S.round.portals || [])) { x.fillStyle = col; for (const [px, pz] of [[ax, az], [bx, bz]]) { x.beginPath(); x.arc(px * s, pz * s, 7, 0, 6.28); x.fill(); x.strokeStyle = '#111'; x.lineWidth = 2; x.stroke(); } } }
 function redrawMini() {
   const { W, H, rects } = S.round, s = 4; if (!mini) { mini = document.createElement('canvas'); mini.width = W * s; mini.height = H * s; }
   const x = mini.getContext('2d'); x.clearRect(0, 0, mini.width, mini.height);
@@ -845,6 +847,7 @@ function redrawMini() {
     const f = S.round.walls[i].f; x.fillStyle = f === 1 ? '#ffb199' : f >= 2 ? (f === 2 ? '#ff3df0' : '#ff3df0') : '#e8f1ff';
     x.fillRect(k.x0 * s, k.z0 * s, Math.max(2, (k.x1 - k.x0) * s), Math.max(2, (k.z1 - k.z0) * s));
   });
+  drawPortalsMini(x, s);
   for (const gt of S.gates || []) if (S.round.rects[gt.idx] === GONE) { const k = S.round.walls[gt.idx]; x.strokeStyle = '#2cf0ff'; x.lineWidth = 2; x.setLineDash([4, 4]); x.strokeRect(k.x0 * s, k.z0 * s, Math.max(2, (k.x1 - k.x0) * s), Math.max(2, (k.z1 - k.z0) * s)); x.setLineDash([]); }
 }
 const meshOf = (geo, mat) => new THREE.Mesh(geo, mat);
@@ -852,6 +855,7 @@ function buildWorld(m) {
   const mode = m.mode || 'classic';
   const rr_ = m.rects.map((r) => ({ x0: r[0], z0: r[1], x1: r[2], z1: r[3], f: r[4] || 0 }));
   S.round = { W: m.W, H: m.H, C: m.C, mode, mod: m.mod || { id: 'none' }, sv: m.sv || 1, rects: rr_, walls: rr_.slice(), ice: m.ice ? [...m.ice].map(Number) : null, cps: m.cps || null, start: m.start || null, plates: m.plates || null, vents: m.vents || null, extract: m.extract || null, storm: m.storm || null };
+  S.round.portals = m.portals || [];
   rr_.forEach((k, i) => { if (k.f === 2) S.round.rects[i] = GONE; });          // phase shift: group A starts open
   S.mode = mode; S.snaps = []; S.trails = {}; S.pings = {}; S.views = {}; S.lastBl = new Map(); S.aim = {}; S.reveal = {}; S.feed = []; S.pops = []; S.mx = { front: 0 }; S.lastSnap = null; S.hurtT = {}; S.cpDone = {};
   for (const m2 of bulletMeshes.values()) scene.remove(m2); bulletMeshes.clear();
@@ -978,6 +982,18 @@ function syncGates(open) {
 function buildModeObjects(mode, W, H, C) {
   const R = S.round;
   scatterDetail(mode, R);
+  S.portalFx = [];
+  for (const [ax, az, bx, bz, col] of R.portals || []) for (const [px, pz] of [[ax, az], [bx, bz]]) {
+    const g = new THREE.Group(); g.position.set(px, 0.12, pz);
+    const [c, x] = cvs(128, 128); const gr = x.createRadialGradient(64, 64, 2, 64, 64, 62); gr.addColorStop(0, '#0c0a18'); gr.addColorStop(0.35, '#1d1635'); gr.addColorStop(0.75, col); gr.addColorStop(1, col + '00'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+    x.strokeStyle = '#ffffff'; x.lineWidth = 5; x.lineCap = 'round'; for (let a = 0; a < 3; a++) { x.beginPath(); for (let t = 0; t < 1; t += 0.04) { const r_ = 6 + t * 52, an = a * 2.094 + t * 5; x.lineTo(64 + Math.cos(an) * r_, 64 + Math.sin(an) * r_); } x.globalAlpha = 0.75; x.stroke(); }
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(1.35, 36), new THREE.MeshBasicMaterial({ map: srgb(new THREE.CanvasTexture(c)), transparent: true, depthWrite: false }));
+    disc.rotation.x = -Math.PI / 2; g.add(disc);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.14, 8, 36), new THREE.MeshBasicMaterial({ color: col })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15; g.add(ring);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.25, 7, 20, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide })); beam.position.y = 3.5; g.add(beam);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.55 })); halo.scale.set(5, 5, 1); halo.position.y = 1.2; g.add(halo);
+    world.add(g); S.portalFx.push({ disc, ring, beam, halo });
+  }
   if (mode === 'dust' || mode === 'foundry') {              // gold-capped corner posts
     const pm = toon(mode === 'dust' ? '#b59a68' : '#4a4038'), cap = new THREE.MeshBasicMaterial({ color: mode === 'dust' ? '#ffc760' : '#ffad48' });
     for (const [px, pz] of [[0, 0], [R.W, 0], [0, R.H], [R.W, R.H]]) { const p = meshOf(new THREE.BoxGeometry(2.2, WALL_H + 0.8, 2.2), pm); p.position.set(px, (WALL_H + 0.8) / 2, pz); world.add(p); const c2 = meshOf(new THREE.BoxGeometry(2.4, 0.4, 2.4), cap); c2.position.set(px, WALL_H + 1.0, pz); world.add(c2); }
@@ -1055,6 +1071,7 @@ function addFx(o) {
   fx.push({ s, vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0, life: o.life, max: o.life, size: o.size, grow: o.grow || 0, op: o.op ?? 1, drag: o.drag || 0 });
 }
 function updateFx(dt) {
+  if (S.portalFx) { const t = performance.now() / 1000; for (const f of S.portalFx) { f.disc.rotation.z += dt * 1.8; f.ring.scale.setScalar(1 + Math.sin(t * 4) * 0.05); f.beam.material.opacity = 0.14 + Math.sin(t * 3) * 0.04; f.halo.material.opacity = 0.45 + Math.sin(t * 5) * 0.12; } }
   for (let i = fx.length - 1; i >= 0; i--) {
     const f = fx[i]; f.life -= dt;
     if (f.life <= 0) { scene.remove(f.s); f.s.material.dispose(); fx.splice(i, 1); continue; }
@@ -1107,7 +1124,7 @@ function shockwave(x, z, size, color) {
 }
 function flashScreen(color, a) { const e = document.getElementById('fxflash'); if (!e) return; e.style.transition = 'none'; e.style.background = color; e.style.opacity = a; requestAnimationFrame(() => { e.style.transition = 'opacity .35s ease-out'; e.style.opacity = 0; }); }
 function explode(x, z, color) {
-  shockwave(x, z, 9, '#ffe7b0'); shockwave(x, z, 5, color || '#ffffff'); flashScreen('#fff2cc', 0.22); S.fovPunch = 1;
+  shockwave(x, z, 9, '#ffe7b0'); shockwave(x, z, 5, color || '#ffffff'); flashScreen('#fff2cc', 0.12); S.fovPunch = 1;
   const sc = new THREE.Mesh(new THREE.CircleGeometry(2.8, 22), new THREE.MeshBasicMaterial({ color: '#17110b', transparent: true, opacity: 0.5, depthWrite: false }));
   sc.rotation.x = -Math.PI / 2; sc.position.set(x, 0.07, z); world.add(sc);
   addFx({ x, y: 0.6, z, life: 0.55, size: 2, grow: 20, color: '#fff0c0', add: true, op: 0.55 });
@@ -1543,6 +1560,11 @@ function onSnap(m) {
     }
     else if (k === 'mn') { SFX.mineSet(v, pan); }
     else if (k === 'mx') { SFX.explode(Math.max(v, 0.6), pan); addShake(1.2, v); explode(x, z, '#ff9a3d'); }
+    else if (k === 'tp') {
+      const col = (S.round.portals && S.round.portals[e[6]] || [])[4] || '#ffffff';
+      SFX.portal(v, pan); sparks(x, 1.6, z, 14, col); sparks(e[4], 1.6, e[5], 14, col); addFx({ x, y: 1, z, life: 0.5, size: 2, grow: 8, color: col, add: true, op: 0.6 }); addFx({ x: e[4], y: 1, z: e[5], life: 0.6, size: 2, grow: 9, color: col, add: true, op: 0.7 });
+      if (p && mine) { const vv = S.views[p.id]; if (vv) { vv.x = e[4]; vv.z = e[5]; } flashScreen(col, 0.18); }
+    }
     else if (k === 'dc') { SFX.decoy(v, pan); sparks(x, 2, z, 14, '#c58bff'); }
     else if (k === 'dd') { SFX.shield(v, pan); sparks(x, 2, z, 18, '#c58bff'); }
     else if (k === 'wc') { const me = S.soft && S.soft.get(pid); if (me) { me.material.map = stripeTex(1); me.material.needsUpdate = true; } SFX.crack(v, pan); sparks(x, 2.6, z, 8, '#ffd0c0'); addShake(0.3, v); }
@@ -1668,24 +1690,39 @@ function predictPath(sx, sz, h, selfId, sim) {
   return { pts, hit };
 }
 const aimLines = new Map();
+const aimDash = (() => { const [c, x] = cvs(64, 8); x.fillStyle = '#fff'; x.fillRect(0, 0, 40, 8); const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.magFilter = THREE.NearestFilter; return t; })();
+const AIM_LAYERS = [['out', 1.2, '#140c06', 0.55, false, 1.70], ['glow', 0.75, null, 0.95, true, 1.73], ['core', 0.3, '#ffffff', 1, true, 1.76]];
 function aimLine(pid, color) {
   let l = aimLines.get(pid);
   if (!l) {
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(8 * 3), 3));
-    l = new THREE.Line(geo, new THREE.LineDashedMaterial({ color, dashSize: 1.1, gapSize: 0.7, transparent: true, opacity: 0.85 }));
-    l.frustumCulled = false; scene.add(l); aimLines.set(pid, l);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.6, 24), new THREE.MeshBasicMaterial({ color: '#ff3b3b', side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
+    l = new THREE.Group(); l.userData.layers = [];
+    for (const [name, w, col, op, dashed, y] of AIM_LAYERS) {
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(32 * 3), 3)); geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(32 * 2), 2));
+      const idx = []; for (let q = 0; q < 8; q++) idx.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4 + 2, q * 4 + 1, q * 4 + 3); geo.setIndex(idx);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col || color, map: dashed ? aimDash : null, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      m.frustumCulled = false; m.renderOrder = 8; m.userData = { w, y, name }; l.add(m); l.userData.layers.push(m);
+    }
+    scene.add(l); aimLines.set(pid, l);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.7, 28), new THREE.MeshBasicMaterial({ color: '#ff3b3b', side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false })); ring.renderOrder = 9;
     ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring); l.userData.ring = ring;
   }
-  l.material.color.set(color);
+  l.userData.base = color;
   return l;
 }
 function updateAimLine(l, aim) {
-  const a = l.geometry.attributes.position.array;
-  aim.pts.forEach((p, i) => { a[i * 3] = p[0]; a[i * 3 + 1] = 1.75; a[i * 3 + 2] = p[1]; });
-  if (aim.blocked) l.material.color.set('#ff3b3b');
-  l.geometry.attributes.position.needsUpdate = true; l.geometry.setDrawRange(0, aim.pts.length); l.computeLineDistances();
-  const r = l.userData.ring; r.visible = !!aim.hit; if (aim.hit) r.position.set(aim.hit.x, 0.4, aim.hit.z);
+  aimDash.offset.x = -(performance.now() / 1000) * 1.6;
+  const glowCol = aim.blocked ? '#ff7a2a' : '#' + new THREE.Color(l.userData.base).lerp(new THREE.Color('#ffffff'), 0.45).getHexString();
+  for (const m of l.userData.layers) {
+    if (m.userData.name === 'glow') m.material.color.set(glowCol);
+    const a = m.geometry.attributes.position.array, uv = m.geometry.attributes.uv.array, w = m.userData.w / 2, y = m.userData.y; let cum = 0, q = 0;
+    for (let n = 0; n + 1 < aim.pts.length && q < 8; n++, q++) {
+      const [x0, z0] = aim.pts[n], [x1, z1] = aim.pts[n + 1], dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1, nx = -dz / len * w, nz = dx / len * w, u0 = cum / 1.6, u1 = (cum + len) / 1.6; cum += len;
+      const o = q * 12; a.set([x0 + nx, y, z0 + nz, x0 - nx, y, z0 - nz, x1 + nx, y, z1 + nz, x1 - nx, y, z1 - nz], o);
+      uv.set([u0, 0, u0, 1, u1, 0, u1, 1], q * 8);
+    }
+    m.geometry.attributes.position.needsUpdate = true; m.geometry.attributes.uv.needsUpdate = true; m.geometry.setDrawRange(0, q * 6);
+  }
+  const r = l.userData.ring; r.visible = !!aim.hit; if (aim.hit) { r.position.set(aim.hit.x, 0.5, aim.hit.z); r.scale.setScalar(1 + Math.sin(performance.now() / 120) * 0.12); }
 }
 
 /* =================================== views =================================== */
@@ -1703,23 +1740,23 @@ function camDistance(x, z, h, maxD) {
   return maxD;
 }
 function placeCamera(p, tk, dt, high) {
-  const v = S.views[p.id] || (S.views[p.id] = { x: tk.x, z: tk.z, h: tk.h, d: 14 });
-  const kp = 1 - Math.exp(-dt * 16), kh = 1 - Math.exp(-dt * 4.5);
+  const v = S.views[p.id] || (S.views[p.id] = { x: tk.x, z: tk.z, h: tk.h, d: 17 });
+  const kp = 1 - Math.exp(-dt * 16), kh = 1 - Math.exp(-dt * 3.4);
   v.x = lerp(v.x, tk.x, kp); v.z = lerp(v.z, tk.z, kp);
-  { const df = angDiff(tk.h, v.h), dh = df * kh, mx = (1.1 + Math.abs(df) * 4.5) * dt; v.h += clamp(dh, -mx, mx); }   // calm camera: slow, rate-capped turning   // calm camera: slow, rate-capped turning
+  { const df = angDiff(tk.h, v.h), dh = df * kh, mx = (0.9 + Math.abs(df) * 3.4) * dt; v.h += clamp(dh, -mx, mx); }   // calm camera: slow, rate-capped turning   // calm camera: slow, rate-capped turning
   if (high) {
     const fx0 = Math.cos(v.h), fz0 = Math.sin(v.h);
     camera.fov = 60; camera.position.set(v.x - fx0 * 8, 23, v.z - fz0 * 8); camera.lookAt(v.x + fx0 * 14, 0, v.z + fz0 * 14);
     shakeCam(); return;
   }
-  const target = camDistance(v.x, v.z, v.h, 14);
+  const target = camDistance(v.x, v.z, v.h, 17);
   v.d = target < v.d ? target : lerp(v.d, target, 1 - Math.exp(-dt * 3));
   const fx_ = Math.cos(v.h), fz_ = Math.sin(v.h);
-  camera.fov = 72; camera.position.set(v.x - fx_ * v.d, 2.2 + 5.4 * (v.d / 14), v.z - fz_ * v.d);
-  camera.lookAt(v.x + fx_ * 12, 1.0, v.z + fz_ * 12);
+  camera.fov = 70; camera.position.set(v.x - fx_ * v.d, 2.6 + 7.0 * (v.d / 17), v.z - fz_ * v.d);
+  camera.lookAt(v.x + fx_ * 13, 0.8, v.z + fz_ * 13);
   shakeCam();
 }
-function shakeCam() { const k = S.shake || 0; if (k > 0.01) camera.position.set(camera.position.x + (Math.random() - 0.5) * k * 0.5, camera.position.y + (Math.random() - 0.5) * k * 0.35, camera.position.z + (Math.random() - 0.5) * k * 0.5); }
+function shakeCam() { const k = S.shake || 0; if (k > 0.01) camera.position.set(camera.position.x + (Math.random() - 0.5) * k * 0.3, camera.position.y + (Math.random() - 0.5) * k * 0.2, camera.position.z + (Math.random() - 0.5) * k * 0.3); }
 const addShake = (a, vol = 1) => { if (CFG.shake === false) return; S.shake = Math.min(1.5, (S.shake || 0) + a * vol); };
 function placeOverview(aspect) {
   const { W, H } = S.round, fov = 50, t = Math.tan(fov * Math.PI / 360);
@@ -2006,6 +2043,7 @@ function drawIntro(W, H, sim, now) {           // 4-second briefing card before 
   const small = H < 520, first = (mi.how.match(/^[^.]*\.[^.]*\./) || [mi.how])[0];
   const goal = S.mode === 'ice' ? 'Cross every checkpoint in order and reach the finish first.' : small ? first : mi.how;
   const win = S.mode === 'classic' || S.mode === 'dust' || S.mode === 'blackout' || S.mode === 'toy' || S.mode === 'phase' ? `Be the last tank alive. First to ${S.target} round wins takes the match.` : S.rand ? `Score once to win the round. First to ${S.target} round wins takes the match.` : `First to ${S.target} ${mi.unit.toLowerCase()} wins the match.`;
+  const portalTip = !!(S.round && S.round.portals && S.round.portals.length);
   const ctl = touch ? 'Left stick: drive   ·   Fire button: shoot   ·   Tap ⚡ for your power-up' : 'W A S D: drive   ·   SPACE: fire   ·   Pick up crates for power-ups';
   hx.save(); hx.font = '500 15px system-ui,sans-serif';
   const gl = wrapText(goal, cw - pad * 2), wl = wrapText(win, cw - pad * 2), ch = pad * 2 + 54 + gl.length * 20 + 14 + wl.length * 22 + 14 + 24 + 70;
@@ -2018,7 +2056,7 @@ function drawIntro(W, H, sim, now) {           // 4-second briefing card before 
   gl.forEach((l) => { hx.fillText(l, x + pad, cy); cy += 20; }); cy += 12;
   txt('HOW TO WIN', x + pad, cy, 12, '#ffd23e', 'left', 800); cy += 20; hx.font = '700 16px system-ui,sans-serif'; hx.fillStyle = '#fff'; hx.textAlign = 'left';
   wl.forEach((l) => { hx.fillText(l, x + pad, cy); cy += 22; }); cy += 10;
-  hx.font = '500 13px system-ui,sans-serif'; hx.fillStyle = '#9ec2b8'; hx.fillText(ctl, x + pad, cy); cy += 22;
+  hx.font = '500 13px system-ui,sans-serif'; hx.fillStyle = '#9ec2b8'; hx.fillText(ctl, x + pad, cy); cy += 22; if (portalTip && H >= 520) { hx.fillStyle = '#ffd23e'; hx.fillText('Portals: step into one to exit its twin of the same colour', x + pad, cy); cy += 22; }
   if (S.round && S.round.mod && S.round.mod.label) { hx.font = '800 13px system-ui,sans-serif'; hx.fillStyle = '#ffb347'; hx.fillText('THIS ROUND: ' + S.round.mod.label, x + pad, cy); }
   hx.textAlign = 'right'; hx.font = '800 56px system-ui,sans-serif'; hx.fillStyle = '#ffd23e'; hx.shadowColor = 'rgba(0,0,0,.6)'; hx.shadowBlur = 10;
   hx.fillText(String(Math.max(1, Math.ceil(sim.pt))), x + cw - pad, y + ch - 16);
@@ -2143,7 +2181,7 @@ function frame(now) {
     const tk = v.p && sim.tanks.get(v.p.id);
     const md = (v.p && S.overview[v.p.id]) || 0, ov = !tk || md === 1, high = md === 0 || md === 3;
     if (!ov) placeCamera(v.p, tk, dt, high); else placeOverview(r.w / r.h);
-    if ((S.fovPunch || 0) > 0.01) camera.fov -= S.fovPunch * 3;
+    if ((S.fovPunch || 0) > 0.01) camera.fov -= S.fovPunch * 1.2;
     camera.updateProjectionMatrix();
     const vtk = v.p && tk, radar = vtk && vtk.radar > 0; v.tags = [];
     camera.updateMatrixWorld(true); const pv_ = new THREE.Vector3();

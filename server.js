@@ -267,6 +267,7 @@ function roundMsg(r) {
   if (r.mode === 'foundry') { o.plates = x.plates; o.vents = x.vents; }
   if (r.mode === 'relic') { o.extract = x.extract; }
   if (r.mode === 'dust') { o.storm = { edge: x.edge, max: x.max }; }
+  if (x.portals && x.portals.length) o.portals = x.portals;
   return o;
 }
 
@@ -317,6 +318,27 @@ function setupMode(r, g) {                    // runs on the bare grid, before w
     x.extract = cc(ex); x.relic = { x: cc(rl)[0], z: cc(rl)[1], carrier: 0, pingT: 4, ping: 0 };
   }
 }
+const PORTAL_MODES = new Set(['classic', 'blackout', 'toy']), PORTAL_COLS = ['#ffd23e', '#ff4d4d', '#4dc3ff'], PORTAL_R = 1.15;
+function makePortals() {                       // coloured pairs: step into one, come out of its twin
+  const cells = []; for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) cells.push([i, j]);
+  shuffle(cells); const used = [], out = [];
+  for (let n = 0; n < PORTAL_COLS.length; n++) {
+    const a = cells.find((c) => !used.some((u) => u[0] === c[0] && u[1] === c[1])); if (!a) break; used.push(a);
+    const far = cells.filter((c) => !used.some((u) => u[0] === c[0] && u[1] === c[1]) && Math.abs(c[0] - a[0]) + Math.abs(c[1] - a[1]) >= 7);
+    const b = far[0]; if (!b) break; used.push(b);
+    const A = cc(a), B = cc(b); out.push([r2(A[0]), r2(A[1]), r2(B[0]), r2(B[1]), PORTAL_COLS[n]]);
+  }
+  return out;
+}
+function portalHop(r, o, pcd) {                // returns true if o (tank or shell) was moved to the twin portal
+  for (let i = 0; i < r.x.portals.length; i++) {
+    const [ax, az, bx, bz] = r.x.portals[i];
+    for (const [fx, fz, tx, tz] of [[ax, az, bx, bz], [bx, bz, ax, az]]) {
+      if (Math.hypot(o.x - fx, o.z - fz) < PORTAL_R) { o.x = tx; o.z = tz; o.pcd = pcd; r.events.push(['tp', o.id || 0, r2(fx), r2(fz), r2(tx), r2(tz), i]); return true; }
+    }
+  }
+  return false;
+}
 function finishWalls(r, g) {
   r.walls = g.rects.slice();
   const x = r.x;
@@ -351,7 +373,7 @@ function placeTank(r, p, c, off) {
 function resetTank(r, p) {
   const t = p.tank;
   t.alive = true; t.cool = 0; t.power = process.env.DEBUG_POWER || null; t.powerT = 0; t.shield = false; t.radar = 0;
-  t.maxhp = MAXHP; t.hp = t.maxhp; t.inv = 0; t.respawnT = 0; t.stormT = 0; t.noRelic = 0; t.cp = 0;
+  t.maxhp = MAXHP; t.hp = t.maxhp; t.inv = 0; t.pcd = 1.2; t.respawnT = 0; t.stormT = 0; t.noRelic = 0; t.cp = 0;
   p.in = { thr: 0, turn: 0, fire: false };
 }
 function spawnAll(r) {
@@ -379,7 +401,7 @@ function startRound(r) {
   setupMode(r, g);
   g.rects = buildRects(g, r.mode === 'toy', fxd ? 0 : 0.45);
   if (fxd && fxd.soft) for (const [e, i, j] of fxd.soft) for (const k of g.rects) if (k.e === e && k.i === i && k.j === j) { k.soft = true; k.hp = 2; }
-  r.maze = g; finishWalls(r, g);
+  r.maze = g; finishWalls(r, g); r.x.portals = PORTAL_MODES.has(r.mode) ? makePortals() : null;
   r.bullets = []; r.spawn = []; r.crates = []; r.mines = []; r.decoys = []; r.crateT = 2;
   r.roundNo++; r.roundT = 0; r.msg = '';
   spawnAll(r);
@@ -578,6 +600,8 @@ function stepTanks(r, dt) {
       const ox = t.x, oz = t.z; t.x += t.vx * dt; t.z += t.vz * dt; pushOut(t, TANK_R, r.rects);
       t.vx = (t.x - ox) / dt; t.vz = (t.z - oz) / dt;
     } else { t.x += Math.cos(t.h) * sp * dt; t.z += Math.sin(t.h) * sp * dt; pushOut(t, TANK_R, r.rects); }
+    t.pcd = Math.max(0, (t.pcd || 0) - dt);
+    if (r.x.portals && t.pcd <= 0) { t.id = p.id; if (portalHop(r, t, 1.2)) { t.vx = t.vz = 0; pushOut(t, TANK_R, r.rects); } }
     t.cool -= dt;
     const free = MAXSHELLS - liveShells(r, p.id); t.ammo = free;
     const rising = p.press || (p.in.fire && !p.prevFire);
@@ -648,6 +672,7 @@ function stepBullets(r, dt) {
       }
     } else if (b.kind === 'n' && r.mode === 'toy') advanceBullet(b, dt, r.rects, (i) => wallHit(r, b, i));
     else advanceBullet(b, dt, r.rects);
+    if (r.x.portals && b.kind === 'n') { b.pcd = Math.max(0, (b.pcd || 0) - dt); if (b.pcd <= 0) { const sid = b.id; b.id = 0; portalHop(r, b, 0.3); b.id = sid; } }
     b.life -= dt; b.age += dt;
     let dead = !!b.dead || b.life <= 0;
     if (b.life <= 0 && b.kind === 'g' && !b.dead) detonate(r, b);                            // mega shell timed out
