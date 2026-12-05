@@ -986,7 +986,8 @@ function buildModeObjects(mode, W, H, C) {
   const R = S.round;
   scatterDetail(mode, R);
   S.portalFx = [];
-  for (const [ax, az, bx, bz, col] of R.portals || []) for (const [px, pz] of [[ax, az], [bx, bz]]) {
+  let pairIdx = -1;
+  for (const [ax, az, bx, bz, col] of R.portals || []) for (const [px, pz] of (pairIdx++, [[ax, az], [bx, bz]])) {
     const g = new THREE.Group(); g.position.set(px, 0.12, pz);
     const [c, x] = cvs(128, 128); const gr = x.createRadialGradient(64, 64, 2, 64, 64, 62); gr.addColorStop(0, '#0c0a18'); gr.addColorStop(0.35, '#1d1635'); gr.addColorStop(0.75, col); gr.addColorStop(1, col + '00'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
     x.strokeStyle = '#ffffff'; x.lineWidth = 5; x.lineCap = 'round'; for (let a = 0; a < 3; a++) { x.beginPath(); for (let t = 0; t < 1; t += 0.04) { const r_ = 6 + t * 52, an = a * 2.094 + t * 5; x.lineTo(64 + Math.cos(an) * r_, 64 + Math.sin(an) * r_); } x.globalAlpha = 0.75; x.stroke(); }
@@ -995,7 +996,7 @@ function buildModeObjects(mode, W, H, C) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.14, 8, 36), new THREE.MeshBasicMaterial({ color: col })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15; g.add(ring);
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.25, 7, 20, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide })); beam.position.y = 3.5; g.add(beam);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.55 })); halo.scale.set(5, 5, 1); halo.position.y = 1.2; g.add(halo);
-    world.add(g); S.portalFx.push({ disc, ring, beam, halo });
+    world.add(g); S.portalFx.push({ disc, ring, beam, halo, pair: pairIdx });
   }
   if (mode === 'dust' || mode === 'foundry') {              // gold-capped corner posts
     const pm = toon(mode === 'dust' ? '#b59a68' : '#4a4038'), cap = new THREE.MeshBasicMaterial({ color: mode === 'dust' ? '#ffc760' : '#ffad48' });
@@ -1074,7 +1075,7 @@ function addFx(o) {
   fx.push({ s, vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0, life: o.life, max: o.life, size: o.size, grow: o.grow || 0, op: o.op ?? 1, drag: o.drag || 0 });
 }
 function updateFx(dt) {
-  if (S.portalFx) { const t = performance.now() / 1000; for (const f of S.portalFx) { f.disc.rotation.z += dt * 1.8; f.ring.scale.setScalar(1 + Math.sin(t * 4) * 0.05); f.beam.material.opacity = 0.14 + Math.sin(t * 3) * 0.04; f.halo.material.opacity = 0.45 + Math.sin(t * 5) * 0.12; } }
+  if (S.portalFx) { const t = performance.now() / 1000; for (const f of S.portalFx) { const left = S.pc ? S.pc[f.pair] || 0 : 0, k = left > 0 ? 0.18 + 0.5 * (1 - left / 4) : 1; f.disc.rotation.z += dt * (left > 0 ? 0.6 + 1.2 * (1 - left / 4) : 1.8); f.ring.scale.setScalar(left > 0 ? 0.85 + 0.15 * (1 - left / 4) : 1 + Math.sin(t * 4) * 0.05); f.beam.scale.y = k; f.beam.position.y = 3.5 * k; f.beam.material.opacity = (left > 0 ? 0.06 : 0.14 + Math.sin(t * 3) * 0.04); f.halo.material.opacity = (left > 0 ? 0.12 + 0.2 * (1 - left / 4) : 0.45 + Math.sin(t * 5) * 0.12); f.disc.material.opacity = left > 0 ? 0.45 : 1; } }
   for (let i = fx.length - 1; i >= 0; i--) {
     const f = fx[i]; f.life -= dt;
     if (f.life <= 0) { scene.remove(f.s); f.s.material.dispose(); fx.splice(i, 1); continue; }
@@ -1512,6 +1513,7 @@ function makeShell(kind) {
 function muzzle(m) { const u = m.userData; return u; }
 function onSnap(m) {
   m.rt = performance.now();
+  { const old = S.pc; S.pc = m.pc || null; if (old && S.pc && S.portalFx) S.pc.forEach((v, i) => { if (old[i] > 0 && v <= 0) { SFX.power(true); const pr = S.round.portals[i]; for (const [px, pz] of [[pr[0], pr[1]], [pr[2], pr[3]]]) addFx({ x: px, y: 1, z: pz, life: 0.6, size: 2, grow: 8, color: pr[4], add: true, op: 0.7 }); } }); }
   { const lt = S.lastSnapT; S.lastSnapT = m.rt; if (lt) { const gap = m.rt - lt; S.gapAvg = S.gapAvg ? S.gapAvg * 0.92 + gap * 0.08 : gap; S.jit = (S.jit || 0) * 0.92 + Math.abs(gap - S.gapAvg) * 0.08; } }
   m.tm = new Map(m.tk.map((e) => [e[0], e]));
   S.snaps.push(m); if (S.snaps.length > 12) S.snaps.shift();
@@ -1566,7 +1568,7 @@ function onSnap(m) {
     else if (k === 'tp') {
       const col = (S.round.portals && S.round.portals[e[6]] || [])[4] || '#ffffff';
       SFX.portal(v, pan); sparks(x, 1.6, z, 14, col); sparks(e[4], 1.6, e[5], 14, col); addFx({ x, y: 1, z, life: 0.5, size: 2, grow: 8, color: col, add: true, op: 0.6 }); addFx({ x: e[4], y: 1, z: e[5], life: 0.6, size: 2, grow: 9, color: col, add: true, op: 0.7 });
-      if (p && mine) { const vv = S.views[p.id]; if (vv) { vv.x = e[4]; vv.z = e[5]; } flashScreen(col, 0.18); }
+      if (p && mine) { const vv = S.views[p.id]; if (vv) { vv.x = e[4]; vv.z = e[5]; vv.h = Math.atan2(S.round.H / 2 - e[5], S.round.W / 2 - e[4]); } flashScreen(col, 0.18); }
     }
     else if (k === 'dc') { SFX.decoy(v, pan); sparks(x, 2, z, 14, '#c58bff'); }
     else if (k === 'dd') { SFX.shield(v, pan); sparks(x, 2, z, 18, '#c58bff'); }
@@ -2059,7 +2061,7 @@ function drawIntro(W, H, sim, now) {           // 4-second briefing card before 
   gl.forEach((l) => { hx.fillText(l, x + pad, cy); cy += 20; }); cy += 12;
   txt('HOW TO WIN', x + pad, cy, 12, '#ffd23e', 'left', 800); cy += 20; hx.font = '700 16px system-ui,sans-serif'; hx.fillStyle = '#fff'; hx.textAlign = 'left';
   wl.forEach((l) => { hx.fillText(l, x + pad, cy); cy += 22; }); cy += 10;
-  hx.font = '500 13px system-ui,sans-serif'; hx.fillStyle = '#9ec2b8'; hx.fillText(ctl, x + pad, cy); cy += 22; if (portalTip && H >= 520) { hx.fillStyle = '#ffd23e'; hx.fillText('Portals: step into one to exit its twin of the same colour', x + pad, cy); cy += 22; }
+  hx.font = '500 13px system-ui,sans-serif'; hx.fillStyle = '#9ec2b8'; hx.fillText(ctl, x + pad, cy); cy += 22; if (portalTip && H >= 520) { hx.fillStyle = '#ffd23e'; hx.fillText('Portals: charge for 4 s, then step into one to exit its twin', x + pad, cy); cy += 22; }
   if (S.round && S.round.mod && S.round.mod.label) { hx.font = '800 13px system-ui,sans-serif'; hx.fillStyle = '#ffb347'; hx.fillText('THIS ROUND: ' + S.round.mod.label, x + pad, cy); }
   hx.textAlign = 'right'; hx.font = '800 56px system-ui,sans-serif'; hx.fillStyle = '#ffd23e'; hx.shadowColor = 'rgba(0,0,0,.6)'; hx.shadowBlur = 10;
   hx.fillText(String(Math.max(1, Math.ceil(sim.pt))), x + cw - pad, y + ch - 16);

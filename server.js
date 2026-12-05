@@ -318,6 +318,7 @@ function setupMode(r, g) {                    // runs on the bare grid, before w
     x.extract = cc(ex); x.relic = { x: cc(rl)[0], z: cc(rl)[1], carrier: 0, pingT: 4, ping: 0 };
   }
 }
+const PORTAL_CHARGE = 4;
 const PORTAL_MODES = new Set(['classic', 'blackout', 'toy']), PORTAL_COLS = ['#ffd23e', '#ff4d4d', '#4dc3ff'], PORTAL_R = 1.8;
 function makePortals(rects) {                  // 2 coloured pairs at random spots: anywhere open, walls and corners included
   const out = [], used = [], PW = COLS * C, PH = ROWS * C;
@@ -332,9 +333,10 @@ function makePortals(rects) {                  // 2 coloured pairs at random spo
 }
 function portalHop(r, o, pcd) {                // returns true if o (tank or shell) was moved to the twin portal
   for (let i = 0; i < r.x.portals.length; i++) {
+    if (r.x.pc && r.x.pc[i] > 0) continue;
     const [ax, az, bx, bz] = r.x.portals[i];
     for (const [fx, fz, tx, tz] of [[ax, az, bx, bz], [bx, bz, ax, az]]) {
-      if (Math.hypot(o.x - fx, o.z - fz) < PORTAL_R) { o.x = tx; o.z = tz; o.pcd = pcd; r.events.push(['tp', o.id || 0, r2(fx), r2(fz), r2(tx), r2(tz), i]); return true; }
+      if (Math.hypot(o.x - fx, o.z - fz) < PORTAL_R) { o.x = tx; o.z = tz; o.pcd = pcd; if (r.x.pc) r.x.pc[i] = PORTAL_CHARGE; r.events.push(['tp', o.id || 0, r2(fx), r2(fz), r2(tx), r2(tz), i]); return true; }
     }
   }
   return false;
@@ -401,7 +403,7 @@ function startRound(r) {
   setupMode(r, g);
   g.rects = buildRects(g, r.mode === 'toy', fxd ? 0 : 0.45);
   if (fxd && fxd.soft) for (const [e, i, j] of fxd.soft) for (const k of g.rects) if (k.e === e && k.i === i && k.j === j) { k.soft = true; k.hp = 2; }
-  r.maze = g; finishWalls(r, g); r.x.portals = PORTAL_MODES.has(r.mode) ? makePortals(r.rects) : null;
+  r.maze = g; finishWalls(r, g); r.x.portals = PORTAL_MODES.has(r.mode) ? makePortals(r.rects) : null; if (r.x.portals) r.x.pc = r.x.portals.map(() => PORTAL_CHARGE);
   r.bullets = []; r.spawn = []; r.crates = []; r.mines = []; r.decoys = []; r.crateT = 2;
   r.roundNo++; r.roundT = 0; r.msg = '';
   spawnAll(r);
@@ -585,6 +587,7 @@ function botThink(r, p, dt) {
 }
 
 function stepTanks(r, dt) {
+  if (r.x.pc && r.phase === 'play') for (let i = 0; i < r.x.pc.length; i++) r.x.pc[i] = Math.max(0, r.x.pc[i] - dt);
   const sv = r.mod.sv || 1, relic = r.x.relic;
   for (const p of r.players.values()) {
     const t = p.tank;
@@ -601,7 +604,7 @@ function stepTanks(r, dt) {
       t.vx = (t.x - ox) / dt; t.vz = (t.z - oz) / dt;
     } else { t.x += Math.cos(t.h) * sp * dt; t.z += Math.sin(t.h) * sp * dt; pushOut(t, TANK_R, r.rects); }
     t.pcd = Math.max(0, (t.pcd || 0) - dt);
-    if (r.x.portals && t.pcd <= 0) { t.id = p.id; if (portalHop(r, t, 1.2)) { t.vx = t.vz = 0; pushOut(t, TANK_R, r.rects); } }
+    if (r.x.portals && t.pcd <= 0) { t.id = p.id; if (portalHop(r, t, 1.2)) { t.vx = t.vz = 0; pushOut(t, TANK_R, r.rects); t.h = Math.atan2(ROWS * C / 2 - t.z, COLS * C / 2 - t.x); } }
     t.cool -= dt;
     const free = MAXSHELLS - liveShells(r, p.id); t.ammo = free;
     const rising = p.press || (p.in.fire && !p.prevFire);
@@ -831,6 +834,7 @@ function snapMsg(r) {
   };
   if (r.mines.length) o.mn = r.mines.map((m) => [m.id, r2(m.x), r2(m.z), m.own, m.age > 1.2 ? 1 : 0]);
   if (r.decoys.length) o.dc = r.decoys.map((d) => [d.id, r2(d.x), r2(d.z), r2(d.h), d.own]);
+  if (r.x.portals && r.x.pc) o.pc = r.x.pc.map(r2);
   const ms = modeSnap(r); if (ms) Object.assign(o, ms);
   return o;
 }
