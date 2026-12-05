@@ -44,7 +44,7 @@ const server = http.createServer((req, res) => {
 const C = 9, COLS = 12, ROWS = 8, WT = 0.45;          // cell size, maze size, half wall thickness
 const W = COLS * C, H = ROWS * C;
 const TANK_R = 1.5, V = 10, TURN = 1.8;
-const BUL_V = 22, BUL_R = 0.3, BUL_LIFE = 7, MAXSHELLS = 3, MAXHP = 3;
+const BUL_V = 22, BUL_R = 0.3, BUL_LIFE = 7, MAXSHELLS = 3, MAXHP = 1;
 const MAX_PLAYERS = 8, MAX_LOCAL = 4;
 const POWERS = ['homing', 'mega', 'shield', 'mine', 'radar', 'decoy', 'repair'];
 const ARMED = new Set(['homing', 'mega', 'mine', 'decoy']);   // powers that wait for the fire button
@@ -58,7 +58,7 @@ const MODES = {
 const MODS = [
   { id: 'none' }, { id: 'none' },
   { id: 'speed', sv: 1.35, label: 'SPEED RUSH' }, { id: 'fast', bv: 1.4, label: 'FAST SHELLS' },
-  { id: 'frenzy', label: 'CRATE FRENZY' }, { id: 'glass', hp: 1, label: 'GLASS CANNONS' }, { id: 'armor', hp: 5, label: 'HEAVY ARMOR' },
+  { id: 'frenzy', label: 'CRATE FRENZY' },
 ];
 const PLATE_R = 4.6, GONE = Object.freeze({ x0: -9999, x1: -9998, z0: -9999, z1: -9998 });
 
@@ -351,7 +351,7 @@ function placeTank(r, p, c, off) {
 function resetTank(r, p) {
   const t = p.tank;
   t.alive = true; t.cool = 0; t.power = process.env.DEBUG_POWER || null; t.powerT = 0; t.shield = false; t.radar = 0;
-  t.maxhp = r.mod.hp || MAXHP; t.hp = t.maxhp; t.inv = 0; t.respawnT = 0; t.stormT = 0; t.noRelic = 0; t.cp = 0;
+  t.maxhp = MAXHP; t.hp = t.maxhp; t.inv = 0; t.respawnT = 0; t.stormT = 0; t.noRelic = 0; t.cp = 0;
   p.in = { thr: 0, turn: 0, fire: false };
 }
 function spawnAll(r) {
@@ -980,6 +980,7 @@ function handle(ws, m) {
 }
 
 wss.on('connection', (ws) => {
+  try { ws._socket.setNoDelay(true); } catch (e) {}
   ws.id = nextId++; ws.room = null; ws.role = null; ws.alive = true;
   send(ws, { t: 'hello', id: ws.id });
   ws.on('pong', () => { ws.alive = true; });
