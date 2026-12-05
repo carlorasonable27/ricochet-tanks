@@ -494,8 +494,16 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 /* cartoon (toon) shading: 3 flat light bands */
+const grainBump = (() => {
+  const [c, x] = cvs(256, 256); x.fillStyle = '#808080'; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 5200; i++) { const v = 90 + Math.random() * 90 | 0; x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1 + Math.random() * 2); }
+  x.lineCap = 'round'; for (let i = 0; i < 70; i++) { x.strokeStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.35)' : 'rgba(0,0,0,.4)'; x.lineWidth = 0.6 + Math.random(); const a = Math.random() * 256, b = Math.random() * 256, l = 6 + Math.random() * 26, an = Math.random() * 6.28; x.beginPath(); x.moveTo(a, b); x.lineTo(a + Math.cos(an) * l, b + Math.sin(an) * l); x.stroke(); }
+  for (let i = 0; i < 14; i++) { x.fillStyle = 'rgba(0,0,0,.25)'; x.beginPath(); x.arc(Math.random() * 256, Math.random() * 256, 3 + Math.random() * 7, 0, 6.28); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+})();
 const toonGrad = (() => { const d = new THREE.DataTexture(new Uint8Array([95, 165, 255]), 3, 1, THREE.RedFormat); d.minFilter = d.magFilter = THREE.NearestFilter; d.needsUpdate = true; return d; })();
 const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, gradientMap: toonGrad, ...extra });
+const toonB = (color, extra = {}) => toon(color, { bumpMap: grainBump, bumpScale: 0.9, ...extra });
 
 /* sky dome: deep blue to warm desert haze, painted clouds */
 (function sky() {
@@ -859,7 +867,7 @@ function buildWorld(m) {
   S.classicTheme = classicTheme;
   const sty = setStyle(mode, classicTheme);
   const ft = FLOORS[sty.floor](); ft.repeat.set((W + 54) / C, (H + 54) / C);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W + 54, H + 54), new THREE.MeshLambertMaterial({ map: ft }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W + 54, H + 54), new THREE.MeshLambertMaterial({ map: ft, bumpMap: ft, bumpScale: 0.8 }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, H / 2); floor.receiveShadow = true; world.add(floor);
   // soft contact shadow baked next to every wall
   const sc = 12, [ac, ax] = cvs(Math.ceil((W + 20) * sc), Math.ceil((H + 20) * sc));
@@ -880,8 +888,8 @@ function buildWorld(m) {
   ao.rotation.x = -Math.PI / 2; ao.position.set(W / 2, 0.03, H / 2); world.add(ao);
   // walls
   const WS = WALLS[sty.wall](), solid = rects.filter((k) => k !== GONE && !k.f);
-  const sideMat = sty.wall === 'concrete' ? wallSideMat : memo('wm' + sty.wall, () => toon('#ffffff', { map: WS.tex, vertexColors: true, side: THREE.DoubleSide }));
-  const topMat = sty.wall === 'concrete' ? wallTopMat : memo('wt' + sty.wall, () => toon(WS.top, { side: THREE.DoubleSide }));
+  const sideMat = sty.wall === 'concrete' ? wallSideMat : memo('wm' + sty.wall, () => toon('#ffffff', { map: WS.tex, bumpMap: WS.tex, bumpScale: 1.4, vertexColors: true, side: THREE.DoubleSide }));
+  const topMat = sty.wall === 'concrete' ? wallTopMat : memo('wt' + sty.wall, () => toonB(WS.top, { side: THREE.DoubleSide }));
   const [sideGeo, topGeo] = wallGeometries(solid, WS.tint);
   const sides = new THREE.Mesh(sideGeo, sideMat), tops = new THREE.Mesh(topGeo, topMat);
   sides.castShadow = sides.receiveShadow = true; tops.castShadow = tops.receiveShadow = true; world.add(sides, tops);
@@ -1339,9 +1347,9 @@ function makeTank(color, name, skin, theme) {
   const g = new THREE.Group(), root = new THREE.Group(); root.scale.setScalar(0.86); g.add(root);
   const col = new THREE.Color(color);
   const body = skin === 'gold' ? new THREE.Color('#ffc42e') : col, sk = skinTex(skin);
-  const paint = toon(body.clone(), { map: sk }), paint2 = toon(body.clone().lerp(new THREE.Color('#ffffff'), 0.2), { map: sk }), shade = toon(col.clone().multiplyScalar(0.5)), olive = toon((TANK_THEME[theme] || {}).olive || '#5d6148');
+  const paint = toonB(body.clone(), { map: sk }), paint2 = toonB(body.clone().lerp(new THREE.Color('#ffffff'), 0.2), { map: sk }), shade = toonB(col.clone().multiplyScalar(0.5)), olive = toonB((TANK_THEME[theme] || {}).olive || '#5d6148');
   const TH = TANK_THEME[theme] || {};
-  const steel = toon(TH.steel || '#a9b2bc'), dark = toon(TH.dark || '#2b2b32'), orange = toon(TH.orange || '#f08a24'), gold = new THREE.MeshBasicMaterial({ color: '#ffd45c' });
+  const steel = toonB(TH.steel || '#a9b2bc'), dark = toonB(TH.dark || '#2b2b32'), orange = toonB(TH.orange || '#f08a24'), gold = new THREE.MeshBasicMaterial({ color: '#ffd45c' });
   const bk = makeBaker(), bkBarrel = makeBaker();
   const treads = [], treadMeshes = [];
   for (const z of [-1.3, 1.3]) {
@@ -1695,20 +1703,20 @@ function camDistance(x, z, h, maxD) {
   return maxD;
 }
 function placeCamera(p, tk, dt, high) {
-  const v = S.views[p.id] || (S.views[p.id] = { x: tk.x, z: tk.z, h: tk.h, d: 11 });
-  const kp = 1 - Math.exp(-dt * 16), kh = 1 - Math.exp(-dt * 3.2);
+  const v = S.views[p.id] || (S.views[p.id] = { x: tk.x, z: tk.z, h: tk.h, d: 14 });
+  const kp = 1 - Math.exp(-dt * 16), kh = 1 - Math.exp(-dt * 4.5);
   v.x = lerp(v.x, tk.x, kp); v.z = lerp(v.z, tk.z, kp);
-  { const dh = angDiff(tk.h, v.h) * kh, mx = 0.9 * dt; v.h += clamp(dh, -mx, mx); }   // calm camera: slow, rate-capped turning   // calm camera: slow, rate-capped turning
+  { const df = angDiff(tk.h, v.h), dh = df * kh, mx = (1.1 + Math.abs(df) * 4.5) * dt; v.h += clamp(dh, -mx, mx); }   // calm camera: slow, rate-capped turning   // calm camera: slow, rate-capped turning
   if (high) {
     const fx0 = Math.cos(v.h), fz0 = Math.sin(v.h);
     camera.fov = 60; camera.position.set(v.x - fx0 * 8, 23, v.z - fz0 * 8); camera.lookAt(v.x + fx0 * 14, 0, v.z + fz0 * 14);
     shakeCam(); return;
   }
-  const target = camDistance(v.x, v.z, v.h, 11);
+  const target = camDistance(v.x, v.z, v.h, 14);
   v.d = target < v.d ? target : lerp(v.d, target, 1 - Math.exp(-dt * 3));
   const fx_ = Math.cos(v.h), fz_ = Math.sin(v.h);
-  camera.fov = 70; camera.position.set(v.x - fx_ * v.d, 1.8 + 4.0 * (v.d / 11), v.z - fz_ * v.d);
-  camera.lookAt(v.x + fx_ * 11, 1.2, v.z + fz_ * 11);
+  camera.fov = 72; camera.position.set(v.x - fx_ * v.d, 2.2 + 5.4 * (v.d / 14), v.z - fz_ * v.d);
+  camera.lookAt(v.x + fx_ * 12, 1.0, v.z + fz_ * 12);
   shakeCam();
 }
 function shakeCam() { const k = S.shake || 0; if (k > 0.01) camera.position.set(camera.position.x + (Math.random() - 0.5) * k * 0.5, camera.position.y + (Math.random() - 0.5) * k * 0.35, camera.position.z + (Math.random() - 0.5) * k * 0.5); }
