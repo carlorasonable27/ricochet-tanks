@@ -129,6 +129,8 @@ $('modsOn').onchange = (e) => send({ t: 'mods', on: e.target.checked });
 $('stClose').onclick = () => hideEl('stats'); $('stAgain').onclick = () => { hideEl('stats'); send({ t: 'start' }); }; $('stLobby').onclick = () => { hideEl('stats'); send({ t: 'lobby' }); };
 $('btnStart').onclick = () => { $('lobbyErr').textContent = ''; showHowTo(() => send({ t: 'start' })); };
 $('copyLink').onclick = () => { const u = $('inviteUrl'); u.select(); try { navigator.clipboard.writeText(u.value); } catch (e) { document.execCommand('copy'); } $('copyLink').textContent = 'Copied!'; setTimeout(() => ($('copyLink').textContent = 'Copy link'), 1600); };
+let _lastHover = null;
+addEventListener('mouseover', (e) => { const b = e.target.closest && e.target.closest('.mbtn,#goSolo'); if (b && b !== _lastHover && AC) SFX.tick(); _lastHover = b || null; });
 $('mute').onclick = () => { audioInit(); Music.toggle(); };
 updateProf();
 addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) { audioInit(); Music.toggle(); } });
@@ -368,7 +370,8 @@ const SFX = {
   pickup(v, p) { [620, 830, 1120].forEach((f, i) => osc('sine', f, f * 1.02, 0.1, 0.16 * v, p, i * 0.08)); },
   shield(v, p) { osc('triangle', 1300, 260, 0.3, 0.2 * v, p); noiseBurst(0.12 * v, p, 0.25, 7000, 2000, 'highpass'); },
   lock(v, p) { osc('square', 900, 1400, 0.09, 0.12 * v, p); osc('square', 900, 1400, 0.09, 0.12 * v, p, 0.14); },
-  click() { osc('square', 520, 800, 0.05, 0.07); osc('sine', 1040, 1040, 0.05, 0.05); },
+  click() { noiseBurst(0.18, 0, 0.03, 6000, 2500, 'highpass'); osc('square', 180, 90, 0.07, 0.12); osc('sine', 1500, 1100, 0.04, 0.05); noiseBurst(0.1, 0, 0.06, 900, 300); },
+  tick() { osc('triangle', 1900, 1700, 0.025, 0.035); noiseBurst(0.05, 0, 0.02, 7000, 4000, 'highpass'); },
   back() { osc('square', 440, 260, 0.07, 0.07); },
   beep(f) { osc('square', f, f, 0.13, 0.12); },
   go() { osc('square', 880, 880, 0.35, 0.14); osc('sine', 1320, 1320, 0.35, 0.1); },
@@ -1691,7 +1694,7 @@ function predictPath(sx, sz, h, selfId, sim) {
 }
 const aimLines = new Map();
 const aimDash = (() => { const [c, x] = cvs(64, 8); x.fillStyle = '#fff'; x.fillRect(0, 0, 40, 8); const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.magFilter = THREE.NearestFilter; return t; })();
-const AIM_LAYERS = [['out', 1.2, '#140c06', 0.55, false, 1.70], ['glow', 0.75, null, 0.95, true, 1.73], ['core', 0.3, '#ffffff', 1, true, 1.76]];
+const AIM_LAYERS = [['out', 0.5, '#140c06', 0.2, false, 1.70], ['glow', 0.2, null, 0.9, true, 1.74]];
 function aimLine(pid, color) {
   let l = aimLines.get(pid);
   if (!l) {
@@ -1703,7 +1706,7 @@ function aimLine(pid, color) {
       m.frustumCulled = false; m.renderOrder = 8; m.userData = { w, y, name }; l.add(m); l.userData.layers.push(m);
     }
     scene.add(l); aimLines.set(pid, l);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.7, 28), new THREE.MeshBasicMaterial({ color: '#ff3b3b', side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false })); ring.renderOrder = 9;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.5, 28), new THREE.MeshBasicMaterial({ color: '#ff3b3b', side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false })); ring.renderOrder = 9;
     ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring); l.userData.ring = ring;
   }
   l.userData.base = color;
@@ -1711,7 +1714,7 @@ function aimLine(pid, color) {
 }
 function updateAimLine(l, aim) {
   aimDash.offset.x = -(performance.now() / 1000) * 1.6;
-  const glowCol = aim.blocked ? '#ff7a2a' : '#' + new THREE.Color(l.userData.base).lerp(new THREE.Color('#ffffff'), 0.45).getHexString();
+  const glowCol = aim.blocked ? '#ff7a2a' : '#' + new THREE.Color(l.userData.base).lerp(new THREE.Color('#ffffff'), 0.2).getHexString();
   for (const m of l.userData.layers) {
     if (m.userData.name === 'glow') m.material.color.set(glowCol);
     const a = m.geometry.attributes.position.array, uv = m.geometry.attributes.uv.array, w = m.userData.w / 2, y = m.userData.y; let cum = 0, q = 0;
@@ -1722,7 +1725,7 @@ function updateAimLine(l, aim) {
     }
     m.geometry.attributes.position.needsUpdate = true; m.geometry.attributes.uv.needsUpdate = true; m.geometry.setDrawRange(0, q * 6);
   }
-  const r = l.userData.ring; r.visible = !!aim.hit; if (aim.hit) { r.position.set(aim.hit.x, 0.5, aim.hit.z); r.scale.setScalar(1 + Math.sin(performance.now() / 120) * 0.12); }
+  const r = l.userData.ring; r.visible = !!aim.hit; if (aim.hit) { r.position.set(aim.hit.x, 0.5, aim.hit.z); r.scale.setScalar(1 + Math.sin(performance.now() / 160) * 0.06); }
 }
 
 /* =================================== views =================================== */
@@ -1740,7 +1743,7 @@ function camDistance(x, z, h, maxD) {
   return maxD;
 }
 function placeCamera(p, tk, dt, high) {
-  const v = S.views[p.id] || (S.views[p.id] = { x: tk.x, z: tk.z, h: tk.h, d: 17 });
+  const v = S.views[p.id] || (S.views[p.id] = { x: tk.x, z: tk.z, h: tk.h, d: 20 });
   const kp = 1 - Math.exp(-dt * 16), kh = 1 - Math.exp(-dt * 3.4);
   v.x = lerp(v.x, tk.x, kp); v.z = lerp(v.z, tk.z, kp);
   { const df = angDiff(tk.h, v.h), dh = df * kh, mx = (0.9 + Math.abs(df) * 3.4) * dt; v.h += clamp(dh, -mx, mx); }   // calm camera: slow, rate-capped turning   // calm camera: slow, rate-capped turning
@@ -1749,10 +1752,10 @@ function placeCamera(p, tk, dt, high) {
     camera.fov = 60; camera.position.set(v.x - fx0 * 8, 23, v.z - fz0 * 8); camera.lookAt(v.x + fx0 * 14, 0, v.z + fz0 * 14);
     shakeCam(); return;
   }
-  const target = camDistance(v.x, v.z, v.h, 17);
+  const target = camDistance(v.x, v.z, v.h, 20);
   v.d = target < v.d ? target : lerp(v.d, target, 1 - Math.exp(-dt * 3));
   const fx_ = Math.cos(v.h), fz_ = Math.sin(v.h);
-  camera.fov = 70; camera.position.set(v.x - fx_ * v.d, 2.6 + 7.0 * (v.d / 17), v.z - fz_ * v.d);
+  camera.fov = 70; camera.position.set(v.x - fx_ * v.d, 3.0 + 8.4 * (v.d / 20), v.z - fz_ * v.d);
   camera.lookAt(v.x + fx_ * 13, 0.8, v.z + fz_ * 13);
   shakeCam();
 }

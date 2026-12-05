@@ -318,15 +318,15 @@ function setupMode(r, g) {                    // runs on the bare grid, before w
     x.extract = cc(ex); x.relic = { x: cc(rl)[0], z: cc(rl)[1], carrier: 0, pingT: 4, ping: 0 };
   }
 }
-const PORTAL_MODES = new Set(['classic', 'blackout', 'toy']), PORTAL_COLS = ['#ffd23e', '#ff4d4d', '#4dc3ff'], PORTAL_R = 1.15;
-function makePortals() {                       // coloured pairs: step into one, come out of its twin
-  const cells = []; for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) cells.push([i, j]);
-  shuffle(cells); const used = [], out = [];
-  for (let n = 0; n < PORTAL_COLS.length; n++) {
-    const a = cells.find((c) => !used.some((u) => u[0] === c[0] && u[1] === c[1])); if (!a) break; used.push(a);
-    const far = cells.filter((c) => !used.some((u) => u[0] === c[0] && u[1] === c[1]) && Math.abs(c[0] - a[0]) + Math.abs(c[1] - a[1]) >= 7);
-    const b = far[0]; if (!b) break; used.push(b);
-    const A = cc(a), B = cc(b); out.push([r2(A[0]), r2(A[1]), r2(B[0]), r2(B[1]), PORTAL_COLS[n]]);
+const PORTAL_MODES = new Set(['classic', 'blackout', 'toy']), PORTAL_COLS = ['#ffd23e', '#ff4d4d', '#4dc3ff'], PORTAL_R = 1.8;
+function makePortals(rects) {                  // 2 coloured pairs at random spots: anywhere open, walls and corners included
+  const out = [], used = [], PW = COLS * C, PH = ROWS * C;
+  const free = (x, z) => !rects.some((k) => x > k.x0 - 0.6 && x < k.x1 + 0.6 && z > k.z0 - 0.6 && z < k.z1 + 0.6);
+  const spot = (avoid, minD) => { for (let n = 0; n < 400; n++) { const x = rnd(1.6, PW - 1.6), z = rnd(1.6, PH - 1.6); if (free(x, z) && used.every((u) => Math.hypot(u[0] - x, u[1] - z) > 12) && (!avoid || Math.hypot(avoid[0] - x, avoid[1] - z) > minD)) return [r2(x), r2(z)]; } return null; };
+  for (let n = 0; n < 2; n++) {
+    const a = spot(null, 0); if (!a) break; used.push(a);
+    const b = spot(a, 36); if (!b) { used.pop(); break; } used.push(b);
+    out.push([a[0], a[1], b[0], b[1], PORTAL_COLS[n]]);
   }
   return out;
 }
@@ -401,7 +401,7 @@ function startRound(r) {
   setupMode(r, g);
   g.rects = buildRects(g, r.mode === 'toy', fxd ? 0 : 0.45);
   if (fxd && fxd.soft) for (const [e, i, j] of fxd.soft) for (const k of g.rects) if (k.e === e && k.i === i && k.j === j) { k.soft = true; k.hp = 2; }
-  r.maze = g; finishWalls(r, g); r.x.portals = PORTAL_MODES.has(r.mode) ? makePortals() : null;
+  r.maze = g; finishWalls(r, g); r.x.portals = PORTAL_MODES.has(r.mode) ? makePortals(r.rects) : null;
   r.bullets = []; r.spawn = []; r.crates = []; r.mines = []; r.decoys = []; r.crateT = 2;
   r.roundNo++; r.roundT = 0; r.msg = '';
   spawnAll(r);
