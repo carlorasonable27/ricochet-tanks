@@ -1930,13 +1930,14 @@ function wrapText(t, maxW) {
 }
 function drawIntro(W, H, sim, now) {           // 4-second briefing card before every round
   const mi = MODE_INFO[S.mode] || MODE_INFO.classic, touch = isTouch(), cw = Math.min(W - 24, 560), pad = 22;
-  const goal = S.mode === 'ice' ? 'Cross every checkpoint in order and reach the finish first.' : mi.how;
+  const small = H < 520, first = (mi.how.match(/^[^.]*\.[^.]*\./) || [mi.how])[0];
+  const goal = S.mode === 'ice' ? 'Cross every checkpoint in order and reach the finish first.' : small ? first : mi.how;
   const win = S.mode === 'classic' || S.mode === 'dust' || S.mode === 'blackout' || S.mode === 'toy' || S.mode === 'phase' ? `Be the last tank alive. First to ${S.target} round wins takes the match.` : S.rand ? `Score once to win the round. First to ${S.target} round wins takes the match.` : `First to ${S.target} ${mi.unit.toLowerCase()} wins the match.`;
   const ctl = touch ? 'Left stick: drive   ·   Fire button: shoot   ·   Tap ⚡ for your power-up' : 'W A S D: drive   ·   SPACE: fire   ·   Pick up crates for power-ups';
   hx.save(); hx.font = '500 15px system-ui,sans-serif';
   const gl = wrapText(goal, cw - pad * 2), wl = wrapText(win, cw - pad * 2), ch = pad * 2 + 54 + gl.length * 20 + 14 + wl.length * 22 + 14 + 24 + 70;
-  const x = W / 2 - cw / 2, y = Math.max(70, H / 2 - ch / 2 - 10), k = clamp((4.5 - sim.pt) * 5, 0, 1), e = 1 - Math.pow(1 - k, 3);
-  hx.globalAlpha = e; hx.translate(0, (1 - e) * 24);
+  const fit = Math.min(1, (H - 16) / ch), x = W / 2 - cw / 2, y = Math.max(small ? 8 : 70, H / 2 - ch / 2 - 10), k = clamp((4.5 - sim.pt) * 5, 0, 1), e = 1 - Math.pow(1 - k, 3);
+  hx.globalAlpha = e; hx.translate(W / 2, y); hx.scale(fit, fit); hx.translate(-W / 2, -y + (1 - e) * 24);
   hx.fillStyle = 'rgba(8,14,12,.86)'; rr(x, y, cw, ch, 20); hx.fill(); hx.strokeStyle = '#ffd23e'; hx.lineWidth = 3; hx.stroke();
   hx.fillStyle = '#ffd23e'; hx.fillRect(x + pad, y + pad + 44, 64, 3);
   txt((S.rand ? 'RANDOM ROUND  ·  ' : '') + mi.icon + '  ' + mi.name.toUpperCase(), x + pad, y + pad + 34, clamp(cw / 15, 22, 36), '#fff', 'left', 800);
@@ -1947,7 +1948,7 @@ function drawIntro(W, H, sim, now) {           // 4-second briefing card before 
   hx.font = '500 13px system-ui,sans-serif'; hx.fillStyle = '#9ec2b8'; hx.fillText(ctl, x + pad, cy); cy += 22;
   if (S.round && S.round.mod && S.round.mod.label) { hx.font = '800 13px system-ui,sans-serif'; hx.fillStyle = '#ffb347'; hx.fillText('THIS ROUND: ' + S.round.mod.label, x + pad, cy); }
   hx.textAlign = 'right'; hx.font = '800 56px system-ui,sans-serif'; hx.fillStyle = '#ffd23e'; hx.shadowColor = 'rgba(0,0,0,.6)'; hx.shadowBlur = 10;
-  hx.fillText(String(Math.max(1, Math.ceil(sim.pt))), x + cw - pad, y + pad + 44);
+  hx.fillText(String(Math.max(1, Math.ceil(sim.pt))), x + cw - pad, y + ch - 16);
   hx.restore();
 }
 /* =================================== frame =================================== */
