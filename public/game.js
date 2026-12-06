@@ -310,7 +310,9 @@ function setupTouch() {
   $('tView').addEventListener('pointerdown', () => { for (const p of localPlayers()) S.overview[p.id] = ((S.overview[p.id] || 0) + 1) % 4; });
 }
 setupTouch();
-function updateTouchUI() { $('touch').style.display = isTouch() && S.phase !== 'lobby' && S.phase !== 'menu' ? 'block' : 'none'; }
+function updateTouchUI() { document.body.classList.toggle('touchui', !!isTouch());
+  $('touch').style.display = isTouch() && S.phase !== 'lobby' && S.phase !== 'menu' ? 'block' : 'none'; }
+updateTouchUI();
 function logInput(pid, thr, turn, now) {
   const lg = S.inlog[pid] || (S.inlog[pid] = []), l = lg[lg.length - 1];
   if (!l || l[1] !== thr || l[2] !== turn) lg.push([now, thr, turn]);
@@ -481,14 +483,14 @@ Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 80, bottom: -80, n
 const rim = new THREE.DirectionalLight('#8fb4ff', 0.28); rim.position.set(-90, 60, -80); scene.add(rim);
 scene.add(sun); scene.add(sun.target);
 const world = new THREE.Group(); scene.add(world);
-let qLow = !!(window.__forceTouch || (window.matchMedia && matchMedia('(pointer:coarse)').matches));   // phones start in the light mode
+let qLow = false;   // phones start in the light mode
 let qScale = 1;
 const qIsLow = () => CFG.quality === 'low' || (CFG.quality === 'auto' && qLow);
 let fw = 0, fh = 0, fpr = 0;
 function fitRenderer(W, H) { const pr = renderer.getPixelRatio(); if (W !== fw || H !== fh || pr !== fpr) { renderer.setSize(W, H, false); fw = W; fh = H; fpr = pr; } }
 function applyQuality() {
   const q = CFG.quality, low = q === 'low' || (q === 'auto' && qLow);
-  const px = S.mode === 'arcade' && S.round; renderer.setPixelRatio(px ? (low ? 0.4 : 0.5) : low ? 1 : Math.min(devicePixelRatio || 1, q === 'high' ? 2 : 1.5) * qScale); $('gl').style.imageRendering = px ? 'pixelated' : ''; fpr = -1;
+  const px = S.mode === 'arcade' && S.round; renderer.setPixelRatio(px ? (low ? 0.4 : 0.5) : low ? 1 : Math.min(devicePixelRatio || 1, q === 'high' ? 2.5 : 2) * qScale); $('gl').style.imageRendering = px ? 'pixelated' : ''; fpr = -1;
   if (renderer.shadowMap.enabled === low) { renderer.shadowMap.enabled = !low; scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => (m.needsUpdate = true)); }); }
 }
 applyQuality();
@@ -1970,9 +1972,12 @@ function chip(text, x, y, color, icon) {
   hx.fillStyle = 'rgba(10,14,12,.8)'; rr(x - w / 2, y, w, 30, 15); hx.fill(); hx.strokeStyle = color; hx.lineWidth = 2; rr(x - w / 2, y, w, 30, 15); hx.stroke();
   hx.fillStyle = color; hx.beginPath(); hx.arc(x - w / 2 + 17, y + 15, 7, 0, 6.28); hx.fill(); txt(text, x - w / 2 + 31, y + 21, 14, '#fff');
 }
-function drawHud(views, sim, now, W, H) {
-  const dpr = qIsLow() ? 1 : Math.min(devicePixelRatio || 1, 1.5);
-  const hw = Math.round(W * dpr), hh = Math.round(H * dpr);
+function drawHud(views, sim, now, W0, H0) {
+  const k = isTouch() && H0 < 560 ? Math.max(0.6, H0 / 560) : 1;          // phones: a smaller HUD so the arena stays visible
+  const W = W0 / k, H = H0 / k;
+  if (k !== 1) views = views.map((v) => ({ ...v, rect: { x: v.rect.x / k, y: v.rect.y / k, w: v.rect.w / k, h: v.rect.h / k } }));
+  const dpr = qIsLow() ? 1 : Math.min(Math.max(devicePixelRatio || 1, 1.5), 2);
+  const hw = Math.round(W0 * dpr), hh = Math.round(H0 * dpr);
   if (hud.width !== hw || hud.height !== hh) { hud.width = hw; hud.height = hh; }
   hx.setTransform(hud.width / W, 0, 0, hud.height / H, 0, 0);
   hx.clearRect(0, 0, W, H);
@@ -2064,7 +2069,7 @@ function drawIntro(W, H, sim, now) {           // 4-second briefing card before 
   gl.forEach((l) => { hx.fillText(l, x + pad, cy); cy += 20; }); cy += 12;
   txt('HOW TO WIN', x + pad, cy, 12, '#ffd23e', 'left', 800); cy += 20; hx.font = '700 16px system-ui,sans-serif'; hx.fillStyle = '#fff'; hx.textAlign = 'left';
   wl.forEach((l) => { hx.fillText(l, x + pad, cy); cy += 22; }); cy += 10;
-  hx.font = '500 13px system-ui,sans-serif'; hx.fillStyle = '#9ec2b8'; hx.fillText(ctl, x + pad, cy); cy += 22; if (portalTip && H >= 520) { hx.fillStyle = '#ffd23e'; hx.fillText('Portals: load for 3 s, then stay on one for 3 s to teleport to its twin', x + pad, cy); cy += 22; }
+  hx.font = '500 13px system-ui,sans-serif'; hx.fillStyle = '#9ec2b8'; hx.fillText(ctl, x + pad, cy); cy += 22; if (portalTip && H >= 520) { hx.fillStyle = '#ffd23e'; hx.fillText('Portals: load for 3 s, stay on one for 3 s to teleport. Shells fly past them', x + pad, cy); cy += 22; }
   if (S.round && S.round.mod && S.round.mod.label) { hx.font = '800 13px system-ui,sans-serif'; hx.fillStyle = '#ffb347'; hx.fillText('THIS ROUND: ' + S.round.mod.label, x + pad, cy); }
   hx.textAlign = 'right'; hx.font = '800 56px system-ui,sans-serif'; hx.fillStyle = '#ffd23e'; hx.shadowColor = 'rgba(0,0,0,.6)'; hx.shadowBlur = 10;
   hx.fillText(String(Math.max(1, Math.ceil(sim.pt))), x + cw - pad, y + ch - 16);

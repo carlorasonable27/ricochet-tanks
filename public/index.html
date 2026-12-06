@@ -226,6 +226,18 @@ kbd{font-family:var(--type);border-radius:2px;background:#d9c9a0;box-shadow:0 2p
 #topbar button{border-radius:3px;background:#2b2d1c;border:2px solid #15170d;box-shadow:2px 2px 0 #15170d;font-family:var(--cond);color:#efe3bd}
 #topbar button:hover{background:#464a2c;transform:none;box-shadow:2px 2px 0 #15170d}
 #mute{border-radius:3px;background:#2b2d1c;border:2px solid #15170d;box-shadow:2px 2px 0 #15170d}
+
+/* ---- phones: fill the whole screen, fewer buttons ---- */
+html,body{height:100%;min-height:100vh;min-height:100dvh;background:#0e1a18}
+canvas{width:100vw;height:100vh;height:100dvh;top:0;left:0}
+body.touchui #bFull,body.touchui #bHelp{display:none}
+body.touchui #topbar{right:8px;top:8px;gap:4px}
+body.touchui.ingame #topbar{top:62px}
+body.touchui #topbar button{width:32px;height:32px;font-size:15px}
+body.touchui #mute{bottom:auto;top:8px;right:84px;padding:4px 8px;font-size:12px}
+body.touchui #tView{padding:5px 10px;font-size:12px;bottom:calc(max(18px,4vh) + 112px)}
+body.touchui #tFire{width:92px;height:92px;font-size:18px;opacity:.88}
+@media (max-height:520px){#ui{padding:8px 4vw;align-items:flex-start}.card{margin:auto 0}.card{padding:16px 20px}h1{font-size:30px}.folio{margin-bottom:8px}.stamp{display:none}.mbtn{padding:7px 12px;font-size:18px}.mbtn small{display:none}.mlist{gap:7px;margin:8px 0}.tag{margin:8px 0 2px}.bounce{display:none}}
 </style>
 </head>
 <body>

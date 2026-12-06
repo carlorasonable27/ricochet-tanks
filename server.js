@@ -331,16 +331,6 @@ function makePortals(rects) {                  // 2 coloured pairs at random spo
   }
   return out;
 }
-function portalHop(r, o, pcd) {                // returns true if o (tank or shell) was moved to the twin portal
-  for (let i = 0; i < r.x.portals.length; i++) {
-    if (r.x.pc && r.x.pc[i] > 0) continue;
-    const [ax, az, bx, bz] = r.x.portals[i];
-    for (const [fx, fz, tx, tz] of [[ax, az, bx, bz], [bx, bz, ax, az]]) {
-      if (Math.hypot(o.x - fx, o.z - fz) < PORTAL_R) { o.x = tx; o.z = tz; o.pcd = pcd; r.events.push(['tp', o.id || 0, r2(fx), r2(fz), r2(tx), r2(tz), i]); return true; }
-    }
-  }
-  return false;
-}
 function finishWalls(r, g) {
   r.walls = g.rects.slice();
   const x = r.x;
@@ -689,7 +679,6 @@ function stepBullets(r, dt) {
       }
     } else if (b.kind === 'n' && r.mode === 'toy') advanceBullet(b, dt, r.rects, (i) => wallHit(r, b, i));
     else advanceBullet(b, dt, r.rects);
-    if (r.x.portals && b.kind === 'n') { b.pcd = Math.max(0, (b.pcd || 0) - dt); if (b.pcd <= 0) { const sid = b.id; b.id = 0; portalHop(r, b, 0.3); b.id = sid; } }
     b.life -= dt; b.age += dt;
     let dead = !!b.dead || b.life <= 0;
     if (b.life <= 0 && b.kind === 'g' && !b.dead) detonate(r, b);                            // mega shell timed out
