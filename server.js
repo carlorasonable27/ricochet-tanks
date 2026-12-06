@@ -318,8 +318,8 @@ function setupMode(r, g) {                    // runs on the bare grid, before w
     x.extract = cc(ex); x.relic = { x: cc(rl)[0], z: cc(rl)[1], carrier: 0, pingT: 4, ping: 0 };
   }
 }
-const PORTAL_CHARGE = 4;
-const PORTAL_MODES = new Set(['classic', 'blackout', 'toy']), PORTAL_COLS = ['#ffd23e', '#ff4d4d', '#4dc3ff'], PORTAL_R = 1.8;
+const PORTAL_CHARGE = 3, PORTAL_DWELL = 3;
+const PORTAL_MODES = new Set(['classic', 'blackout', 'toy']), PORTAL_COLS = ['#ffd23e', '#ff4d4d', '#4dc3ff'], PORTAL_R = 1.5;
 function makePortals(rects) {                  // 2 coloured pairs at random spots: anywhere open, walls and corners included
   const out = [], used = [], PW = COLS * C, PH = ROWS * C;
   const free = (x, z) => !rects.some((k) => x > k.x0 - 0.6 && x < k.x1 + 0.6 && z > k.z0 - 0.6 && z < k.z1 + 0.6);
@@ -336,7 +336,7 @@ function portalHop(r, o, pcd) {                // returns true if o (tank or she
     if (r.x.pc && r.x.pc[i] > 0) continue;
     const [ax, az, bx, bz] = r.x.portals[i];
     for (const [fx, fz, tx, tz] of [[ax, az, bx, bz], [bx, bz, ax, az]]) {
-      if (Math.hypot(o.x - fx, o.z - fz) < PORTAL_R) { o.x = tx; o.z = tz; o.pcd = pcd; if (r.x.pc) r.x.pc[i] = PORTAL_CHARGE; r.events.push(['tp', o.id || 0, r2(fx), r2(fz), r2(tx), r2(tz), i]); return true; }
+      if (Math.hypot(o.x - fx, o.z - fz) < PORTAL_R) { o.x = tx; o.z = tz; o.pcd = pcd; r.events.push(['tp', o.id || 0, r2(fx), r2(fz), r2(tx), r2(tz), i]); return true; }
     }
   }
   return false;
@@ -604,7 +604,21 @@ function stepTanks(r, dt) {
       t.vx = (t.x - ox) / dt; t.vz = (t.z - oz) / dt;
     } else { t.x += Math.cos(t.h) * sp * dt; t.z += Math.sin(t.h) * sp * dt; pushOut(t, TANK_R, r.rects); }
     t.pcd = Math.max(0, (t.pcd || 0) - dt);
-    if (r.x.portals && t.pcd <= 0) { t.id = p.id; if (portalHop(r, t, 1.2)) { t.vx = t.vz = 0; pushOut(t, TANK_R, r.rects); t.h = Math.atan2(ROWS * C / 2 - t.z, COLS * C / 2 - t.x); } }
+    if (r.x.portals) {                           // stand on a loaded portal for PORTAL_DWELL seconds to be sent through
+      let at = null;
+      if (t.pcd <= 0 && r.phase === 'play') for (let q = 0; q < r.x.portals.length && !at; q++) {
+        if (r.x.pc[q] > 0) continue;
+        const [ax, az, bx, bz] = r.x.portals[q];
+        if (Math.hypot(t.x - ax, t.z - az) < PORTAL_R) at = [q, 0]; else if (Math.hypot(t.x - bx, t.z - bz) < PORTAL_R) at = [q, 1];
+      }
+      if (at && t.pdw && t.pdw.i === at[0] && t.pdw.e === at[1]) t.pdw.t += dt; else t.pdw = at ? { i: at[0], e: at[1], t: 0 } : null;
+      if (t.pdw && t.pdw.t >= PORTAL_DWELL) {
+        const [ax, az, bx, bz] = r.x.portals[t.pdw.i], e = t.pdw.e, fx = e ? bx : ax, fz = e ? bz : az, tx = e ? ax : bx, tz = e ? az : bz;
+        r.events.push(['tp', p.id, r2(fx), r2(fz), r2(tx), r2(tz), t.pdw.i]);
+        t.x = tx; t.z = tz; t.vx = t.vz = 0; t.pcd = 1.5; t.pdw = null; pushOut(t, TANK_R, r.rects);
+        t.h = Math.atan2(ROWS * C / 2 - t.z, COLS * C / 2 - t.x);
+      }
+    }
     t.cool -= dt;
     const free = MAXSHELLS - liveShells(r, p.id); t.ammo = free;
     const rising = p.press || (p.in.fire && !p.prevFire);
@@ -834,7 +848,7 @@ function snapMsg(r) {
   };
   if (r.mines.length) o.mn = r.mines.map((m) => [m.id, r2(m.x), r2(m.z), m.own, m.age > 1.2 ? 1 : 0]);
   if (r.decoys.length) o.dc = r.decoys.map((d) => [d.id, r2(d.x), r2(d.z), r2(d.h), d.own]);
-  if (r.x.portals && r.x.pc) o.pc = r.x.pc.map(r2);
+  if (r.x.portals && r.x.pc) { o.pc = r.x.pc.map(r2); const pw = []; for (const p of r.players.values()) if (p.tank.pdw) pw.push([p.id, p.tank.pdw.i, p.tank.pdw.e, r2(p.tank.pdw.t)]); if (pw.length) o.pw = pw; }
   const ms = modeSnap(r); if (ms) Object.assign(o, ms);
   return o;
 }

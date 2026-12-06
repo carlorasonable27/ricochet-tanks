@@ -998,7 +998,7 @@ function buildModeObjects(mode, W, H, C) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.14, 8, 36), new THREE.MeshBasicMaterial({ color: col })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.15; g.add(ring);
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.25, 7, 20, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide })); beam.position.y = 3.5; g.add(beam);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: col, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.55 })); halo.scale.set(5, 5, 1); halo.position.y = 1.2; g.add(halo);
-    world.add(g); S.portalFx.push({ disc, ring, beam, halo, pair: pairIdx });
+    world.add(g); S.portalFx.push({ disc, ring, beam, halo, pair: pairIdx, end: S.portalFx.filter((q) => q.pair === pairIdx).length });
   }
   if (mode === 'dust' || mode === 'foundry') {              // gold-capped corner posts
     const pm = toon(mode === 'dust' ? '#b59a68' : '#4a4038'), cap = new THREE.MeshBasicMaterial({ color: mode === 'dust' ? '#ffc760' : '#ffad48' });
@@ -1077,7 +1077,7 @@ function addFx(o) {
   fx.push({ s, vx: o.vx || 0, vy: o.vy || 0, vz: o.vz || 0, life: o.life, max: o.life, size: o.size, grow: o.grow || 0, op: o.op ?? 1, drag: o.drag || 0 });
 }
 function updateFx(dt) {
-  if (S.portalFx) { const t = performance.now() / 1000; for (const f of S.portalFx) { const left = S.pc ? S.pc[f.pair] || 0 : 0, k = left > 0 ? 0.18 + 0.5 * (1 - left / 4) : 1; f.disc.rotation.z += dt * (left > 0 ? 0.6 + 1.2 * (1 - left / 4) : 1.8); f.ring.scale.setScalar(left > 0 ? 0.85 + 0.15 * (1 - left / 4) : 1 + Math.sin(t * 4) * 0.05); f.beam.scale.y = k; f.beam.position.y = 3.5 * k; f.beam.material.opacity = (left > 0 ? 0.06 : 0.14 + Math.sin(t * 3) * 0.04); f.halo.material.opacity = (left > 0 ? 0.12 + 0.2 * (1 - left / 4) : 0.45 + Math.sin(t * 5) * 0.12); f.disc.material.opacity = left > 0 ? 0.45 : 1; } }
+  if (S.portalFx) { const t = performance.now() / 1000; for (const f of S.portalFx) { const left = S.pc ? S.pc[f.pair] || 0 : 0, k = left > 0 ? 0.18 + 0.5 * (1 - left / 3) : 1; const dw = (S.pw || []).find((q) => q[1] === f.pair && q[2] === f.end), fr = dw ? dw[3] / 3 : 0; f.disc.rotation.z += dt * ((left > 0 ? 0.6 + 1.2 * (1 - left / 3) : 1.8) + fr * 9); f.halo.scale.setScalar(5 + 5 * fr); if (fr > 0) f.ring.scale.setScalar(1 + 0.35 * fr); f.ring.scale.setScalar(left > 0 ? 0.85 + 0.15 * (1 - left / 3) : 1 + Math.sin(t * 4) * 0.05); f.beam.scale.y = k; f.beam.position.y = 3.5 * k; f.beam.material.opacity = (left > 0 ? 0.06 : 0.14 + Math.sin(t * 3) * 0.04); f.halo.material.opacity = (left > 0 ? 0.12 + 0.2 * (1 - left / 3) : 0.45 + Math.sin(t * 5) * 0.12); f.disc.material.opacity = left > 0 ? 0.45 : 1; } }
   for (let i = fx.length - 1; i >= 0; i--) {
     const f = fx[i]; f.life -= dt;
     if (f.life <= 0) { scene.remove(f.s); f.s.material.dispose(); fx.splice(i, 1); continue; }
@@ -1515,7 +1515,7 @@ function makeShell(kind) {
 function muzzle(m) { const u = m.userData; return u; }
 function onSnap(m) {
   m.rt = performance.now();
-  { const old = S.pc; S.pc = m.pc || null; if (old && S.pc && S.portalFx) S.pc.forEach((v, i) => { if (old[i] > 0 && v <= 0) { SFX.power(true); const pr = S.round.portals[i]; for (const [px, pz] of [[pr[0], pr[1]], [pr[2], pr[3]]]) addFx({ x: px, y: 1, z: pz, life: 0.6, size: 2, grow: 8, color: pr[4], add: true, op: 0.7 }); } }); }
+  { const old = S.pc; S.pc = m.pc || null; S.pw = m.pw || []; if (old && S.pc && S.portalFx) S.pc.forEach((v, i) => { if (old[i] > 0 && v <= 0) { SFX.power(true); const pr = S.round.portals[i]; for (const [px, pz] of [[pr[0], pr[1]], [pr[2], pr[3]]]) addFx({ x: px, y: 1, z: pz, life: 0.6, size: 2, grow: 8, color: pr[4], add: true, op: 0.7 }); } }); }
   { const lt = S.lastSnapT; S.lastSnapT = m.rt; if (lt) { const gap = m.rt - lt; S.gapAvg = S.gapAvg ? S.gapAvg * 0.92 + gap * 0.08 : gap; S.jit = (S.jit || 0) * 0.92 + Math.abs(gap - S.gapAvg) * 0.08; } }
   m.tm = new Map(m.tk.map((e) => [e[0], e]));
   S.snaps.push(m); if (S.snaps.length > 12) S.snaps.shift();
@@ -1998,6 +1998,7 @@ function drawHud(views, sim, now, W, H) {
     hx.strokeStyle = v.p ? v.p.color : '#fff'; hx.lineWidth = views.length > 1 ? 4 : 0; hx.strokeRect(v.rect.x + 2, v.rect.y + 2, v.rect.w - 4, v.rect.h - 4);
   }
   if (S.code && S.rtt) { const ms = Math.round(S.rtt), col = ms < 60 ? '#7dff8a' : ms < 130 ? '#ffd23e' : '#ff5a4d'; hx.fillStyle = col; hx.beginPath(); hx.arc(W - 70, H - 18, 4, 0, 6.28); hx.fill(); txt(ms + ' ms', W - 62, H - 13, 12, 'rgba(255,255,255,.85)', 'left', 700); }
+  for (const lp of localPlayers()) { const dw = (S.pw || []).find((q) => q[0] === lp.id); if (!dw) continue; const fr = Math.min(1, dw[3] / 3), bw = 240, bx = W / 2 - bw / 2, by = H - 130; hx.fillStyle = 'rgba(21,23,13,.88)'; hx.fillRect(bx - 4, by - 26, bw + 8, 46); hx.strokeStyle = '#6d6a4a'; hx.lineWidth = 2; hx.strokeRect(bx - 4, by - 26, bw + 8, 46); txt('PORTAL CHARGING  ' + Math.max(0, 3 - dw[3]).toFixed(1) + 's', W / 2, by - 8, 14, '#efe3bd', 'center', 700); hx.fillStyle = '#15170d'; hx.fillRect(bx, by, bw, 10); hx.fillStyle = '#e0a82e'; hx.fillRect(bx, by, bw * fr, 10); }
   const ps = S.players, pw = 136, total = ps.length * (pw + 8) - 8, sx = W / 2 - total / 2, sy = 46;
   ps.forEach((p, i) => {
     const x = sx + i * (pw + 8);
@@ -2063,7 +2064,7 @@ function drawIntro(W, H, sim, now) {           // 4-second briefing card before 
   gl.forEach((l) => { hx.fillText(l, x + pad, cy); cy += 20; }); cy += 12;
   txt('HOW TO WIN', x + pad, cy, 12, '#ffd23e', 'left', 800); cy += 20; hx.font = '700 16px system-ui,sans-serif'; hx.fillStyle = '#fff'; hx.textAlign = 'left';
   wl.forEach((l) => { hx.fillText(l, x + pad, cy); cy += 22; }); cy += 10;
-  hx.font = '500 13px system-ui,sans-serif'; hx.fillStyle = '#9ec2b8'; hx.fillText(ctl, x + pad, cy); cy += 22; if (portalTip && H >= 520) { hx.fillStyle = '#ffd23e'; hx.fillText('Portals: charge for 4 s, then step into one to exit its twin', x + pad, cy); cy += 22; }
+  hx.font = '500 13px system-ui,sans-serif'; hx.fillStyle = '#9ec2b8'; hx.fillText(ctl, x + pad, cy); cy += 22; if (portalTip && H >= 520) { hx.fillStyle = '#ffd23e'; hx.fillText('Portals: load for 3 s, then stay on one for 3 s to teleport to its twin', x + pad, cy); cy += 22; }
   if (S.round && S.round.mod && S.round.mod.label) { hx.font = '800 13px system-ui,sans-serif'; hx.fillStyle = '#ffb347'; hx.fillText('THIS ROUND: ' + S.round.mod.label, x + pad, cy); }
   hx.textAlign = 'right'; hx.font = '800 56px system-ui,sans-serif'; hx.fillStyle = '#ffd23e'; hx.shadowColor = 'rgba(0,0,0,.6)'; hx.shadowBlur = 10;
   hx.fillText(String(Math.max(1, Math.ceil(sim.pt))), x + cw - pad, y + ch - 16);
