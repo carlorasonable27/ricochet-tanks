@@ -77,7 +77,7 @@ $('btnHost').onclick = hostRoom; $('btnHostLocal').onclick = hostRoom;
 function quick(kinds, bots) {
   audioInit(); S.phase = 'lobby'; connect({ t: 'create' }); const t0 = Date.now();
   const iv = setInterval(() => {
-    if (S.code && S.isHost) { clearInterval(iv); kinds.forEach((k) => send({ t: 'addLocal', ctl: k })); for (let i = 0; i < bots; i++) send({ t: 'addBot' }); setTimeout(() => showHowTo(() => send({ t: 'start' })), 150); }
+    if (S.code && S.isHost) { clearInterval(iv); kinds.forEach((k) => send({ t: 'addLocal', ctl: k })); for (let i = 0; i < bots; i++) send({ t: 'addBot' }); }
     else if (Date.now() - t0 > 6000) clearInterval(iv);
   }, 60);
 }
@@ -468,6 +468,7 @@ function engineUpdate(speed) {
 /* ================================== three.js ================================= */
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const HAZE = '#f3dca8';
 const scene = new THREE.Scene();
@@ -476,7 +477,8 @@ scene.fog = new THREE.Fog(HAZE, 85, 340);
 const hemi = new THREE.HemisphereLight('#cfe6ff', '#d9a95a', 1.0); scene.add(hemi); let skyDome = null, skyBase = null, groundMesh = null;
 const sun = new THREE.DirectionalLight('#fff0cc', 1.0);
 sun.position.set(100, 150, 90); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 80, bottom: -80, near: 10, far: 400 }); sun.shadow.bias = -0.0006;
+Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 80, bottom: -80, near: 10, far: 400 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.035; sun.shadow.radius = 3;
+const rim = new THREE.DirectionalLight('#8fb4ff', 0.28); rim.position.set(-90, 60, -80); scene.add(rim);
 scene.add(sun); scene.add(sun.target);
 const world = new THREE.Group(); scene.add(world);
 let qLow = !!(window.__forceTouch || (window.matchMedia && matchMedia('(pointer:coarse)').matches));   // phones start in the light mode
